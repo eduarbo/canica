@@ -1,0 +1,204 @@
+From 28707329215962d40334ee5eb808b1de5c639b77 Mon Sep 17 00:00:00 2001
+From: Eduardo Ruiz <335073+eduarbo@users.noreply.github.com>
+Date: Sat, 28 Nov 2026 19:33:41 -0800
+Subject: [PATCH] Show the game's own capture while it opens
+
+The launch screen now shows the game's capture at its own size, so its
+scanlines and filters are not smeared; one larger than the screen is
+halved exactly. It is framed where the theme says when it fits, and the
+screen keeps this picture after the menu lets go of it, also when the
+menu hides its window for the game, while Canica's launcher fills its bar.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ es-app/src/FileData.cpp             |  6 ++-
+ es-app/src/views/ViewController.cpp |  4 +-
+ es-core/src/Splash.cpp              | 81 ++++++++++++++++++++++++++++-
+ es-core/src/Splash.h                |  9 ++++
+ es-core/src/ThemeData.cpp           |  6 ++-
+ 5 files changed, 100 insertions(+), 6 deletions(-)
+
+diff --git a/es-app/src/FileData.cpp b/es-app/src/FileData.cpp
+index 94bc5fe..633eea6 100644
+--- a/es-app/src/FileData.cpp
++++ b/es-app/src/FileData.cpp
+@@ -798,8 +798,10 @@ bool FileData::launchGame(Window* window, LaunchGameOptions options)
+ 	bool hideWindow = Settings::getInstance()->getBool("HideWindow");
+ 	ProcessStartInfo process(command);
+ 	process.window = hideWindow ? NULL : window;
+-	if (process.window != nullptr)
+-		process.window->renderSplashScreen();
++	// Canica: the game's screen while it opens, also when the menu hides its window for the game. The
++	// screen keeps this picture while the launcher fills its bar, until the emulator draws its own.
++	if (window != nullptr)
++		window->renderSplashScreen();
+ 
+ 	if (FILE* busy = fopen(menuBusy, "w"))
+ 		fclose(busy);
+diff --git a/es-app/src/views/ViewController.cpp b/es-app/src/views/ViewController.cpp
+index a046881..1e0e3be 100644
+--- a/es-app/src/views/ViewController.cpp
++++ b/es-app/src/views/ViewController.cpp
+@@ -740,8 +740,8 @@ void ViewController::launch(FileData* game, LaunchGameOptions options, Vector3f
+ 	GuiComponent::isLaunchTransitionRunning = true;
+ 	canicaTiming("launch: pressed, fade starts");
+ 
+-	if (!Settings::getInstance()->getBool("HideWindow"))
+-		mWindow->setCustomSplashScreen(game->getImagePath(), game->getName(), game);
++	// Canica: the launch screen shows the game also when the menu hides its window (see FileData::launchGame)
++	mWindow->setCustomSplashScreen(game->getImagePath(), game->getName(), game);
+ 
+ 	std::string transition_style = Settings::GameTransitionStyle();
+ 	auto system = game->getSourceFileData()->getSystem();
+diff --git a/es-core/src/Splash.cpp b/es-core/src/Splash.cpp
+index 9858697..b0901cd 100644
+--- a/es-core/src/Splash.cpp
++++ b/es-core/src/Splash.cpp
+@@ -113,7 +113,18 @@ Splash::Splash(Window* window, const std::string image, bool fullScreenBackGroun
+ 	if (backGroundImageTheme)
+ 		mBackground.applyTheme(theme, "splash", "background", ThemeFlags::ALL ^ (ThemeFlags::PATH));
+ 
+-	if (ResourceManager::getInstance()->fileExists(imagePath))
++	auto splashTheme = theme->getElement("splash", "splash", "splash");
++	mExactImage = !fullScreenBackGround && splashTheme && splashTheme->has("exactImage") && splashTheme->get<bool>("exactImage");
++	if (mExactImage)
++	{
++		if (splashTheme->has("frameColor"))
++			mFrameColor = splashTheme->get<unsigned int>("frameColor");
++		if (splashTheme->has("frameBorderColor"))
++			mFrameBorderColor = splashTheme->get<unsigned int>("frameBorderColor");
++		if (ResourceManager::getInstance()->fileExists(imagePath))
++			placeExactImage(imagePath, backGroundImageTheme);
++	}
++	else if (ResourceManager::getInstance()->fileExists(imagePath))
+ 	{
+ 		auto maxSize = mBackground.getMaxSizeInfo();
+ 		mTexture = TextureResource::get(imagePath, false, linearSmooth, true, false, false, &maxSize);
+@@ -235,6 +246,65 @@ Splash::Splash(Window* window, const std::string image, bool fullScreenBackGroun
+ 	SDL_GL_SetSwapInterval(0);
+ }
+ 
++// A capture scaled by any other factor smears its scanlines and filters: it is shown at its own size, or
++// at exactly a half (a third...) when it is larger than the screen, averaging the pixels it drops. It is
++// framed at the centre the theme gives the background when it fits the room of the background's maxSize;
++// otherwise it is centred on the screen without a frame.
++void Splash::placeExactImage(const std::string& path, const ThemeData::ThemeElement* theme)
++{
++	const float sw = Renderer::getScreenWidth();
++	const float sh = Renderer::getScreenHeight();
++
++	Vector2f centre(sw / 2.0f, sh / 2.0f);
++	Vector2f room(sw, sh);
++	if (theme != nullptr && theme->has("pos"))
++	{
++		auto pos = theme->get<Vector2f>("pos");
++		centre = Vector2f(pos.x() * sw, pos.y() * sh);
++	}
++	if (theme != nullptr && theme->has("maxSize"))
++	{
++		auto size = theme->get<Vector2f>("maxSize");
++		room = Vector2f(size.x() * sw, size.y() * sh);
++	}
++
++	mTexture = TextureResource::get(path, false, false, true, false, false, nullptr);
++	if (mTexture == nullptr)
++		return;
++
++	const Vector2i size = mTexture->getSize();
++	if (size.x() <= 0 || size.y() <= 0)
++		return;
++
++	int divisor = 1;
++	while (size.x() > sw * divisor || size.y() > sh * divisor)
++		divisor++;
++	if (divisor > 1)
++		mTexture = TextureResource::get(path, false, true, true, false, false, nullptr);
++
++	const float w = (float)(size.x() / divisor);
++	const float h = (float)(size.y() / divisor);
++	mFramed = w <= room.x() && h <= room.y();
++	if (!mFramed)
++		centre = Vector2f(sw / 2.0f, sh / 2.0f);
++
++	const float x = Math::round(centre.x() - w / 2.0f);
++	const float y = Math::round(centre.y() - h / 2.0f);
++	mBackground.setImage(mTexture);
++	mBackground.setOrigin(0, 0);
++	mBackground.setRoundCorners(0);
++	mBackground.setResize(w, h);
++	mBackground.setPosition(x, y);
++
++	const float pad = Math::round(6.0f * sh / 480.0f);
++	mFrame[0] = x - pad;
++	mFrame[1] = y - pad;
++	mFrame[2] = w + pad * 2;
++	mFrame[3] = h + pad * 2;
++
++	ResourceManager::getInstance()->removeReloadable(mTexture);
++}
++
+ Splash::~Splash()
+ {
+ 	Renderer::setSwapInterval();
+@@ -271,6 +341,15 @@ void Splash::render(float opacity, bool swapBuffers)
+ 		if (extra->getZIndex() < 5)
+ 			extra->render(trans);
+ 
++	if (mFramed)
++	{
++		// The frame's border, then its fill one pixel inside
++		auto faded = [alpha](unsigned int color) { return (color & 0xFFFFFF00) | (((color & 0xFF) * alpha) / 255); };
++		const float radius = Math::round(10.0f * Renderer::getScreenHeight() / 480.0f);
++		Renderer::drawRoundRect(mFrame[0], mFrame[1], mFrame[2], mFrame[3], radius, faded(mFrameBorderColor));
++		Renderer::drawRoundRect(mFrame[0] + 1, mFrame[1] + 1, mFrame[2] - 2, mFrame[3] - 2, radius - 1, faded(mFrameColor));
++	}
++
+ 	mBackground.setOpacity(alpha);
+ 	mBackground.render(trans);
+ 
+diff --git a/es-core/src/Splash.h b/es-core/src/Splash.h
+index 2daf55e..ab4f7c4 100644
+--- a/es-core/src/Splash.h
++++ b/es-core/src/Splash.h
+@@ -3,6 +3,7 @@
+ #include <string>
+ #include "components/ImageComponent.h"
+ #include "components/TextComponent.h"
++#include "ThemeData.h"
+ 
+ class Window;
+ class TextureResource;
+@@ -37,5 +38,13 @@ private:
+ 
+ 	std::shared_ptr<TextureResource> mTexture;
+ 
++	// Canica: the capture pixel for pixel, framed when it fits the room the theme gives the background
++	void placeExactImage(const std::string& path, const ThemeData::ThemeElement* theme);
++	bool			mExactImage = false;
++	bool			mFramed = false;
++	float			mFrame[4] = { 0, 0, 0, 0 };
++	unsigned int	mFrameColor = 0x000000FF;
++	unsigned int	mFrameBorderColor = 0x000000FF;
++
+ 	std::vector<GuiComponent*> mExtras;
+ } ;
+diff --git a/es-core/src/ThemeData.cpp b/es-core/src/ThemeData.cpp
+index 55b8a38..6ce000f 100644
+--- a/es-core/src/ThemeData.cpp
++++ b/es-core/src/ThemeData.cpp
+@@ -45,7 +45,11 @@ std::map<std::string, std::string> ThemeData::sBaseClasses {
+ std::map<std::string, std::map<std::string, ThemeData::ElementPropertyType>> ThemeData::sElementMap {
+ 
+ 	{ "splash", {		
+-		{ "backgroundColor", COLOR } } },
++		{ "backgroundColor", COLOR },
++		// Canica: the game's capture at its own size, in a frame of these colours when it fits the background's room
++		{ "exactImage", BOOLEAN },
++		{ "frameColor", COLOR },
++		{ "frameBorderColor", COLOR } } },
+ 
+ 	{ "control", { // Using "control" in themes.xml does create a new object. it does not change the original type of the control when overriding common properties for multiple elements
+ 		{ "pos", NORMALIZED_PAIR },
+-- 
+2.55.0
+

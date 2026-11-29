@@ -18,7 +18,7 @@ from strings import SPANISH, add_text_variables, word
 from layout import (ART, CAT, COL, FONT, HERE, HOME, KIT, LOOK, MONO_FONT, RED, element, option, prop,
                     system_data, systems, variables, view)
 
-VERSION="1.0.1-rc42"
+VERSION="1.0.1-rc43"
 KIT["label"]=VERSION.rsplit("-",1)[-1].upper()
 # The theme and its art are CC BY-SA 4.0; the project's own code is MIT.
 LICENSES=("CC-BY-SA-4.0.txt","MIT.txt")
@@ -118,6 +118,79 @@ def xml(root,path):
     ET.ElementTree(root).write(path,encoding="utf-8",xml_declaration=True)
 
 
+def make_gamesplash(dest,palettes):
+    """The screen while a game opens: the game's capture at its own size (the engine halves one larger
+    than the screen), framed when it fits, its name and system, and the bar Canica's launcher fills."""
+    from artwork import LAUNCH_BAR, LAUNCH_SHADE
+    from layout import DISPLAY_FONT, font_size
+    def norm(x,y):
+        return f"{x/640:.6g} {y/480:.6g}"
+    root=ET.Element("theme")
+    prop(root,"formatVersion","7")
+    subset=ET.SubElement(root,"subset",name=setting.STYLE)
+    for key in palettes:
+        ET.SubElement(subset,"include",name=key)
+    bx,by,bw,bh=LAUNCH_BAR
+    sx,sy,sw,sh=LAUNCH_SHADE
+    for key,p in palettes.items():
+        v=ET.SubElement(root,"view",name="splash",ifSubset=f"{setting.STYLE}:{key}")
+        splash=ET.SubElement(v,"splash",name="splash")
+        for k,value in (("backgroundColor",p["canvas"]+"FF"),("exactImage","true"),
+                        ("frameColor",p["panel"]+"FF"),("frameBorderColor",p["rail"]+"FF")):
+            prop(splash,k,value)
+        # Centre and room of the frame: a capture up to 600x318 is framed above the name
+        background=ET.SubElement(v,"image",name="background")
+        for k,value in (("pos",norm(320,179)),("origin","0.5 0.5"),("maxSize",norm(600,318))):
+            prop(background,k,value)
+        label=ET.SubElement(v,"text",name="label")
+        for k,value in (("pos",norm(16,350)),("size",norm(608,40)),("fontPath",DISPLAY_FONT.replace("${themePath}",".")),
+                        ("fontSize",font_size(34)),("color",p["ink"]+"FF"),("alignment","center")):
+            prop(label,k,value)
+        element(v,"image","shade",{"pos":norm(sx,sy),"size":norm(sw,sh),"path":f"./art/{key}/launch-shade.png","zIndex":"6"})
+        element(v,"text","system",{"pos":norm(16,392),"size":norm(608,22),"text":"{game:system:fullName}",
+                                   "fontPath":MONO_FONT.replace("${themePath}","."),"fontSize":font_size(14),
+                                   "color":p["accent"]+"FF","alignment":"center","zIndex":"11"})
+        element(v,"image","track",{"pos":norm(bx,by),"size":norm(bw,bh),"path":f"./art/{key}/launch-track.png","zIndex":"11"})
+        # Not drawn by the menu: Canica's launcher reads where and in which colours it fills the bar
+        element(v,"image","bar",{"pos":norm(bx,by),"size":norm(bw,bh),"path":f"./art/{key}/launch-track.png",
+                                 "color":p["ctaStops"][0]+"FF","colorEnd":p["ctaStops"][1]+"FF","visible":"false","zIndex":"11"})
+    xml(root,dest/"gamesplash.xml")
+
+
+def make_splash(dest,palettes):
+    """The loading screen while the menu starts: the boot logo's own picture with the bar under it, in
+    the chosen palette. ES reads splash.xml apart from theme.xml, so it declares the palette option too:
+    with nothing saved, its first choice is the one that applies, as in the menu."""
+    from artwork import BOOT_BAR
+    root=ET.Element("theme")
+    prop(root,"formatVersion","7")
+    # Only the choice matters here: the option's names live in theme.xml
+    subset=ET.SubElement(root,"subset",name=setting.STYLE)
+    for key in palettes:
+        ET.SubElement(subset,"include",name=key)
+    x,y,w,h=BOOT_BAR
+    for key,p in palettes.items():
+        v=ET.SubElement(root,"view",name="splash",ifSubset=f"{setting.STYLE}:{key}")
+        prop(ET.SubElement(v,"splash",name="splash"),"backgroundColor",p["canvas"]+"FF")
+        background=ET.SubElement(v,"image",name="background")
+        prop(background,"path",f"./art/{key}/boot.png")
+        prop(background,"linearSmooth","false")
+        # The menu names each system as it reads it; the picture already says what is starting
+        label=ET.SubElement(v,"text",name="label")
+        prop(label,"visible","false")
+        prop(label,"color","00000000")
+        track=ET.SubElement(v,"image",name="progressbar")
+        prop(track,"pos",f"{x/640:.6g} {y/480:.6g}")
+        prop(track,"size",f"{w/640:.6g} {h/480:.6g}")
+        prop(track,"color",p["rail"]+"FF")
+        prop(track,"roundCorners",f"{h/2/max(w,h):.6g}")
+        bar=ET.SubElement(v,"image",name="progressbar:active")
+        prop(bar,"color",p["ctaStops"][0]+"FF")
+        prop(bar,"colorEnd",p["ctaStops"][1]+"FF")
+        prop(bar,"gradientType","horizontal")
+    xml(root,dest/"splash.xml")
+
+
 def build(dest):
     palettes=json.loads((HERE/"palettes.json").read_text())
     generate(dest/"art",palettes)
@@ -206,7 +279,8 @@ def build(dest):
     shutil.copyfile(HERE/"Preparar fondos de Canica.sh",dest/"Preparar fondos de Canica.sh")
     xml(bindings,dest/"bindings.xml")
     xml(root,dest/"theme.xml")
-    shutil.copyfile(HERE/"gamesplash.xml",dest/"gamesplash.xml")
+    make_gamesplash(dest,palettes)
+    make_splash(dest,palettes)
     guide=(HERE/"README.md").read_text().split("## Compilar desde el repositorio de origen",1)[0]
     (dest/"README.md").write_text(guide.rstrip()+"\n",encoding="utf-8")
     return root

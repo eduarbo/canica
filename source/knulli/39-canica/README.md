@@ -4,7 +4,7 @@ Canica es el tema de mi RG35XX H y usa mi fork de EmulationStation. La configura
 
 ## Instalar Canica
 
-Copia el instalador completo de RC42 a `roms/tools` dentro de la unidad compartida `share`. Si recibiste el instalador ligero, coloca a su lado `canica-1.0.1-rc42-rg35xx-h.zip` sin extraerlo. Abre **Herramientas → Instalar Canica**, espera su confirmación y reinicia. Elige **es-theme-canica** en los ajustes de interfaz. Al entrar a una consola, pulsa **Y** para comprobar que aparece el teclado de palabras. [Guía para replicar la configuración y volver al menú anterior](https://github.com/eduarbo/canica/blob/main/docs/canica-rg35xx-h.md)
+Copia el instalador completo de RC43 a `roms/tools` dentro de la unidad compartida `share`. Si recibiste el instalador ligero, coloca a su lado `canica-1.0.1-rc43-rg35xx-h.zip` sin extraerlo. Abre **Herramientas → Instalar Canica**, espera su confirmación y reinicia. Elige **es-theme-canica** en los ajustes de interfaz. Al entrar a una consola, pulsa **Y** para comprobar que aparece el teclado de palabras. [Guía para replicar la configuración y volver al menú anterior](https://github.com/eduarbo/canica/blob/main/docs/canica-rg35xx-h.md)
 
 ## Ajustes
 
@@ -21,6 +21,12 @@ KNULLI también ofrece **Tamaño pred. de cuadrícula**. Déjalo en **Automátic
 ## Idioma
 
 Canica habla el idioma de la consola (**START → Ajustes del sistema → Idioma**): español si es español (es_MX, es_ES…) e inglés con cualquier otro. Eso incluye las pantallas del tema y sus logotipos con palabras, START → Canica, Continuar y Actividad, los avisos de actualización y de batería y los mensajes del instalador. Al cambiar el idioma, KNULLI reinicia el menú y Canica cambia con él. Los menús de KNULLI conservan sus propias traducciones. La nota de cada versión aparece en inglés sólo cuando el canal la publica también en inglés.
+
+## Arranque y apertura de juegos
+
+Al encender, la consola muestra el logo de Canica en la variante elegida, con la línea «FORK · KNULLI SCARAB», que se lee igual en inglés y en español. La pantalla de carga repite esa imagen y agrega la barra de progreso. El servicio Canica guarda el logo de KNULLI en `system/canica-boot/knulli.bmp` de la unidad compartida `share`, también el que traiga una actualización de KNULLI, y lo devuelve al apagar Canica en Servicios. Tras cambiar de variante, el logo nuevo aparece desde el segundo arranque.
+
+Al abrir un juego, la pantalla muestra la captura de su ficha a su tamaño real, sin redimensionar, para que sus scanlines y filtros se vean como son. Una captura más grande que la pantalla aparece exactamente a la mitad, o a un tercio si ni así cabe. Si cabe, va enmarcada sobre el nombre del juego y su sistema; si no, ocupa la pantalla y el texto queda sobre una sombra al pie. La barra avanza con cada paso del lanzador hasta que el emulador toma la pantalla.
 
 ## Actualizaciones
 

@@ -1,6 +1,6 @@
 # Build the Canica frontend
 
-[Install the RC42 kit](../../docs/canica-rg35xx-h.md) · [Watch it on the handheld](../../docs/canica-en-accion.md)
+[Install the RC43 kit](../../docs/canica-rg35xx-h.md) · [Watch it on the handheld](../../docs/canica-en-accion.md)
 
 Use Git, Python 3, Bash and Docker with Linux ARM64 support. Start in an empty directory containing the original RG35XX H Scarab image. The commands check its digest, build the pinned frontend with the four firmware patches and assemble the manual installation kit. [Download the May 11 image](https://github.com/knulli-cfw/knulli-linux/releases/download/20260511/knulli-h700-rg35xx-h-scarab-20260511.img.gz)
 
@@ -41,7 +41,7 @@ bash firmware/tools/canica/prepare-kit.sh tools bin/emulationstation canica-kit
 )
 ```
 
-The resulting frontend is `canica-kit/payload/emulationstation`. The build writes a manifest. The same four patches are applied by Buildroot for the full H700 firmware. The handheld kit uses a separate, sealed binary identified in the [RC42 inventory](../../docs/canica-rg35xx-h.md#reproduce-this-build).
+The resulting frontend is `canica-kit/payload/emulationstation`. The build writes a manifest. The same four patches are applied by Buildroot for the full H700 firmware. The handheld kit uses a separate, sealed binary identified in the [RC43 inventory](../../docs/canica-rg35xx-h.md#reproduce-this-build).
 
 ## Install or remove a manual build
 
@@ -54,7 +54,7 @@ src=/userdata/system/canica-kit/resume-emulatorlauncher
 (
   set -eu
   dest=/userdata/system/configs/emulationstation/resume/emulatorlauncher
-  printf '%s  %s\n' cc43ab2aff9a156e1942cf02990110f5b0b005b030cceca1838828b649b67079 "$src" | sha256sum -c -
+  printf '%s  %s\n' 01f2a8243c159576ae64f04882b8e1c037b39ff9171884a200baf2e125e0db88 "$src" | sha256sum -c -
   mkdir -p "$(dirname "$dest")"
   if [ -e "$dest" ] || [ -L "$dest" ]; then
     cmp -s "$src" "$dest" || { echo 'Existing adapter preserved. Compare the two versions.'; exit 1; }
@@ -70,22 +70,22 @@ To restore the previous frontend, select your previous theme, run `cd /userdata/
 
 ## Rebuild the theme and sealed archives
 
-The RC42 source archive from the [release](https://github.com/eduarbo/canica/releases/latest) reproduces the theme without a game library. The qualifying build used ImageMagick 7.1.2-29 and librsvg 2.62.3. Extract `canica-1.0.1-rc42-fuentes.zip` into a new directory. Run these commands from that directory with Python 3.9 or newer. Set `kit` to your original, checksum-verified handheld ZIP.
+The RC43 source archive from the [release](https://github.com/eduarbo/canica/releases/latest) reproduces the theme without a game library. The qualifying build used ImageMagick 7.1.2-29 and librsvg 2.62.3. Extract `canica-1.0.1-rc43-fuentes.zip` into a new directory. Run these commands from that directory with Python 3.9 or newer. Set `kit` to your original, checksum-verified handheld ZIP.
 
 ```sh
-kit=/path/to/canica-1.0.1-rc42-rg35xx-h.zip
+kit=/path/to/canica-1.0.1-rc43-rg35xx-h.zip
 python3 -B knulli/39-canica/build.py output
-python3 -B knulli/39-canica/validate.py output/canica-1.0.1-rc42.zip
+python3 -B knulli/39-canica/validate.py output/canica-1.0.1-rc43.zip
 unzip -p "$kit" share/system/canica/bin/emulationstation > nativo/emulationstation
-python3 -B knulli/39-canica/release.py nativo output/canica-1.0.1-rc42.zip dist
+python3 -B knulli/39-canica/release.py nativo output/canica-1.0.1-rc43.zip dist
 ```
 
-The RC42 check reproduced all three archives byte for byte. Repackaging uses the qualified ARM64 executable from the kit because the native compiler embeds a build timestamp. Expected SHA-256 values:
+The RC43 check reproduced all three archives byte for byte. Repackaging uses the qualified ARM64 executable from the kit because the native compiler embeds a build timestamp. Expected SHA-256 values:
 
 ```text
-36edf9b164fc98bd60ed0f9de59f21ce6212aba0ce5d5667bdd20ff5b6c755c4  canica-1.0.1-rc42.zip
-6f1f741e220170c3ba50948c55fa4dde8b62f2d0c8625c6b4b80fc20d3c309d1  canica-1.0.1-rc42-rg35xx-h.zip
-cd69be04a2d8826573b54afaf0fbdfbeee3c0005c2ad7216bd4b5e692334a3cc  canica-1.0.1-rc42-fuentes.zip
+86ac6ae7a95cac02a5b8418790499a57fc516fd46df324f0e87caddbcb504d64  canica-1.0.1-rc43.zip
+160dba5cc7ca37aa0ac9487dab5bdf809e9b6af6194bba9bcde654f1cfadbc54  canica-1.0.1-rc43-rg35xx-h.zip
+149a0411d5d7b40eabd831b726bc8be7442f445cb2fbb5632110a1f7e5c80977  canica-1.0.1-rc43-fuentes.zip
 ```
 
 ## Build the installer for Tools
@@ -96,6 +96,6 @@ From this repository:
 python3 -B tools/canica/installer/build.py 'Instalar Canica.sh'
 ```
 
-This constructs the lightweight installer with its save adapter. To embed a privately supplied kit, add `--kit /path/to/canica-1.0.1-rc42-rg35xx-h.zip`. The packager recognizes RC27.1 through RC42 by SHA-256.
+This constructs the lightweight installer with its save adapter. To embed a privately supplied kit, add `--kit /path/to/canica-1.0.1-rc43-rg35xx-h.zip`. The packager recognizes RC27.1 through RC43 by SHA-256.
 
 The installer checks the device model, firmware and original executable, stages files on the data partition, verifies them and enables Canica for the next boot. Running the installer again recovers an interrupted transaction. ROMs, saves and theme preferences stay in place. Physical testing used an existing RG35XX H card; first boot on a freshly flashed card remains unverified.

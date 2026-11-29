@@ -14,6 +14,13 @@ printf 'Anbernic RG35XX-H\0' > "$sc/sys/firmware/devicetree/base/model"
 mountpoint -q "$sc/proc" || mount -t proc proc "$sc/proc"
 mountpoint -q "$sc/var/run" || mount -t tmpfs tmpfs "$sc/var/run"
 mountpoint -q "$sc/dev" || mount --bind /dev "$sc/dev"
+# The boot partition, read-only as on the console, with KNULLI's logo
+mkdir -p "$sc/boot"
+if ! mountpoint -q "$sc/boot"; then
+    mount -t tmpfs -o size=8m tmpfs "$sc/boot"
+    printf 'KNULLI boot logo\n' > "$sc/boot/bootlogo.bmp"
+    mount -o remount,ro "$sc/boot"
+fi
 cp -p /sc/usr/bin/emulationstation /tmp/initial-stock.engine
 unzip -qo /dist/kit.zip 'share/*' -d /tmp/transfer
 cp -a /tmp/transfer/share/. "$sc/userdata/"
@@ -80,7 +87,7 @@ in_sc bash "$svc" start
 test "$sc$target" -ef "$sc/var/run/canica/launcher"
 env LD_BIND_NOW=1 chroot "$sc" "$target" --help >/tmp/candidate-usage
 grep '^Version' /tmp/candidate-usage
-test "$(sha256sum "$sc/var/run/canica/bin/emulationstation" | cut -d' ' -f1)" = bdb0cf47eaae6060b9f7716a7fc7e2543b23bbf4e862c7ccd9857a712d55cabc
+test "$(sha256sum "$sc/var/run/canica/bin/emulationstation" | cut -d' ' -f1)" = 83b99d94b279921eab1becf7e3883248b65b8a88993c19970cc95c1581fe03ba
 in_sc knulli-services stop canica
 check_stock
 test "$(loops)" = 1                # stopping Canica leaves the updater, and starts never add a second one

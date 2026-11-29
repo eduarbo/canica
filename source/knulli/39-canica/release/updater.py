@@ -749,7 +749,9 @@ def precheck(m):
 
 def service(action):
     try:
-        r = subprocess.run(['bash', SERVICE, action], env=ENV, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+        # The service keeps Canica's boot logo when it is the updater who stops it
+        r = subprocess.run(['bash', SERVICE, action], env=dict(ENV, CANICA_UPDATER='1'), stdin=subprocess.DEVNULL,
+                           stdout=subprocess.PIPE,
                            stderr=subprocess.STDOUT, timeout=600)
     except (OSError, subprocess.TimeoutExpired) as e:
         log('  canica %s: %s' % (action, e))

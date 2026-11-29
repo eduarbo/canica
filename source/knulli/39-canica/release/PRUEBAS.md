@@ -1,5 +1,17 @@
 # Pruebas del motor en Scarab
 
+## RC43 · Logo de arranque y pantalla al abrir un juego
+
+Ejecutable nuevo (parches 0137 y 0138) y adaptador nuevo. El servicio escribe en `/boot/bootlogo.bmp` el logo de Canica en la variante del menú, con «FORK · KNULLI SCARAB»: un BMP de 640×480 y 32 bits con la misma cabecera que el de KNULLI. Antes guarda el que encuentre (el de KNULLI o el que traiga una actualización) en `system/canica-boot/knulli.bmp` y lo devuelve al apagar el servicio, pero no cuando el actualizador lo reinicia. `/boot` vuelve a sólo lectura. La pantalla de carga (`splash.xml`, una vista por variante) repite esa imagen con la barra.
+
+Al abrir un juego (`gamesplash.xml`) se ve la captura de su ficha a su tamaño; si es mayor que la pantalla, a la mitad exacta (o a un tercio), promediada al cargar. Si cabe en 600×318 va enmarcada; si no, centrada con una sombra al pie. Debajo, el nombre, el sistema y la barra. El motor muestra esa pantalla al momento y en las dos páginas de la pantalla, también con la ventana oculta para el juego, y la cierra al volver. El lanzador llena la barra en cuatro pasos (20, 45, 70 y 90 %) en la página visible y repone la pantalla después de que configgen la borra al fijar el modo de vídeo. Sólo dibuja con el motor de Canica y su tema.
+
+Al encender, KNULLI arranca primero el menú de fábrica. En los dos primeros minutos tras encender, el servicio ahora lo detiene si todavía está cargando, en lugar de esperar a que cargue completo para pedirle que salga.
+
+Comprobado fuera de la consola: `validate.py` revisa por variante la pantalla de carga y la de abrir un juego. `probar-servicio.sh` añade el menú de fábrica detenido al encender y el logo: se pone, sigue la variante, se queda con el actualizador, guarda el de una actualización de KNULLI y vuelve al apagar. Actualizador 31, vigía 11, instalador 16, adaptador 33 (seis de la barra). Tema, kit y fuentes se reprodujeron byte a byte desde el ZIP de fuentes.
+
+En la consola, con motor, tema y adaptador en vista previa (retirada después): la pantalla de carga en Iris coincide con el mockup. Al abrir Pokémon Yellow, su captura de 160×144 aparece enmarcada con el nombre, «Game Boy Color» y la barra (colores medidos `ffe7b7` a `cfcbff`). Una captura con filtro de 534×480 sale idéntica píxel a píxel a su archivo, y una de 1024×896 (EarthBound) sale a 512×448, igual a su reducción 2:1 promediada. Arranque medido desde el kernel: antes, el menú de Canica empezaba a los 25,2 s y respondía a los 27,7 s; con el servicio nuevo empieza a los 17,9 s y responde a los 22,8 s. El logo se escribió en `/boot` y después se restauró el de KNULLI. La pantalla del cargador de arranque no se puede capturar desde el sistema.
+
 ## RC42 · Canica en inglés
 
 Ejecutable nuevo (parche 0136); mismo adaptador que RC41.2. Canica habla el idioma de la consola: español si `system.language` es `es` o `es_*`, inglés con cualquier otro. El tema lleva sus textos en `strings.py` y los aplica con bloques `<variables>` en inglés y en español (`lang="es"`); las posiciones que dependen del ancho de una palabra (título de la pestaña, pistas de L1/R1, botones) se calculan para cada idioma, y los logotipos con palabras tienen versión inglesa en `art/logos/` y la española en `art/logos/es/`. El motor, el actualizador (avisos, terminal, `detail_en` para START → Canica y la nota `note_en` del manifiesto), el vigía, el servicio, el aviso del vigilante y el instalador eligen igual.

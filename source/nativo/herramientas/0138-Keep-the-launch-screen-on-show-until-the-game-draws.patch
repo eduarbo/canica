@@ -1,0 +1,188 @@
+From c9a4dd8a95ca11e49351e7d746d164cc07c9e40b Mon Sep 17 00:00:00 2001
+From: Eduardo Ruiz <335073+eduarbo@users.noreply.github.com>
+Date: Sat, 28 Nov 2026 20:16:29 -0800
+Subject: [PATCH] Keep the launch screen on show until the game draws
+
+The launch screen is drawn inside a frame the renderer keeps, so it is now
+shown at once and on both pages of the display. The window builds it also
+when it hides for the game, and closes it once the game is over. The
+capture is sized from the file: a texture larger than the screen is made
+smaller as it loads, so one twice the screen is loaded at exactly half
+(averaging each two by two pixels) into a texture of its own.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ es-app/src/FileData.cpp             | 13 +++++++++++--
+ es-app/src/views/ViewController.cpp |  6 ++++++
+ es-core/src/Splash.cpp              | 27 +++++++++++++++------------
+ es-core/src/Window.cpp              |  4 +---
+ es-core/src/renderers/Renderer.cpp  | 13 +++++++++++++
+ es-core/src/renderers/Renderer.h    |  3 +++
+ 6 files changed, 49 insertions(+), 17 deletions(-)
+
+diff --git a/es-app/src/FileData.cpp b/es-app/src/FileData.cpp
+index 633eea6..fd23b6d 100644
+--- a/es-app/src/FileData.cpp
++++ b/es-app/src/FileData.cpp
+@@ -14,6 +14,7 @@
+ #include "SystemData.h"
+ #include "VolumeControl.h"
+ #include "Window.h"
++#include "renderers/Renderer.h"
+ #include "views/UIModeController.h"
+ #include <assert.h>
+ #include "SystemConf.h"
+@@ -799,9 +800,17 @@ bool FileData::launchGame(Window* window, LaunchGameOptions options)
+ 	ProcessStartInfo process(command);
+ 	process.window = hideWindow ? NULL : window;
+ 	// Canica: the game's screen while it opens, also when the menu hides its window for the game. The
+-	// screen keeps this picture while the launcher fills its bar, until the emulator draws its own.
++	// screen keeps this picture while the launcher fills its bar, until the emulator draws its own. A
++	// launch runs inside a frame the renderer keeps, so the picture is shown at once, and twice: both
++	// pages of the display hold it, whichever one is on show once the menu has let go of it.
+ 	if (window != nullptr)
+-		window->renderSplashScreen();
++	{
++		for (int page = 0; page < 2; page++)
++		{
++			window->renderSplashScreen();
++			Renderer::showNow();
++		}
++	}
+ 
+ 	if (FILE* busy = fopen(menuBusy, "w"))
+ 		fclose(busy);
+diff --git a/es-app/src/views/ViewController.cpp b/es-app/src/views/ViewController.cpp
+index 1e0e3be..1c4db42 100644
+--- a/es-app/src/views/ViewController.cpp
++++ b/es-app/src/views/ViewController.cpp
+@@ -787,6 +787,8 @@ void ViewController::launch(FileData* game, LaunchGameOptions options, Vector3f
+ 			if (doLaunchGame(game, options))
+ 			{
+ 				GuiComponent::isLaunchTransitionRunning = false;
++				// The launch screen served its game: what loads next draws its own
++				mWindow->closeSplashScreen();
+ 
+ 				Window* w = mWindow;
+ 				mWindow->postToUiThread([w]() { reloadAllGames(w, false); });
+@@ -807,6 +809,8 @@ void ViewController::launch(FileData* game, LaunchGameOptions options, Vector3f
+ 			if (doLaunchGame(game, options))
+ 			{
+ 				GuiComponent::isLaunchTransitionRunning = false;
++				// The launch screen served its game: what loads next draws its own
++				mWindow->closeSplashScreen();
+ 
+ 				Window* w = mWindow;
+ 				mWindow->postToUiThread([w]() { reloadAllGames(w, false); });
+@@ -826,6 +830,8 @@ void ViewController::launch(FileData* game, LaunchGameOptions options, Vector3f
+ 			if (doLaunchGame(game, options))
+ 			{
+ 				GuiComponent::isLaunchTransitionRunning = false;
++				// The launch screen served its game: what loads next draws its own
++				mWindow->closeSplashScreen();
+ 
+ 				Window* w = mWindow;
+ 				mWindow->postToUiThread([w]() { reloadAllGames(w, false); });
+diff --git a/es-core/src/Splash.cpp b/es-core/src/Splash.cpp
+index b0901cd..d8015e3 100644
+--- a/es-core/src/Splash.cpp
++++ b/es-core/src/Splash.cpp
+@@ -1,4 +1,5 @@
+ #include "Splash.h"
++#include "ImageIO.h"
+ #include "ThemeData.h"
+ #include "Window.h"
+ #include "resources/TextureResource.h"
+@@ -268,22 +269,24 @@ void Splash::placeExactImage(const std::string& path, const ThemeData::ThemeElem
+ 		room = Vector2f(size.x() * sw, size.y() * sh);
+ 	}
+ 
+-	mTexture = TextureResource::get(path, false, false, true, false, false, nullptr);
+-	if (mTexture == nullptr)
+-		return;
+-
+-	const Vector2i size = mTexture->getSize();
+-	if (size.x() <= 0 || size.y() <= 0)
++	// The file's own size: textures larger than the screen are made smaller as they load
++	unsigned int width = 0, height = 0;
++	if (!ImageIO::loadImageSize(path, &width, &height) || width == 0 || height == 0)
+ 		return;
+ 
+-	int divisor = 1;
+-	while (size.x() > sw * divisor || size.y() > sh * divisor)
++	unsigned int divisor = 1;
++	while (width > sw * divisor || height > sh * divisor)
+ 		divisor++;
+-	if (divisor > 1)
+-		mTexture = TextureResource::get(path, false, true, true, false, false, nullptr);
+ 
+-	const float w = (float)(size.x() / divisor);
+-	const float h = (float)(size.y() / divisor);
++	const float w = (float)(width / divisor);
++	const float h = (float)(height / divisor);
++
++	// A texture of its own (the menu keeps this image too, made smaller for its cards), loaded at
++	// the exact fraction when the file is larger than the screen
++	MaxSizeInfo exact(w, h, false);
++	mTexture = TextureResource::get(path, false, false, true, false, false, divisor > 1 ? &exact : nullptr, "canica-exact");
++	if (mTexture == nullptr)
++		return;
+ 	mFramed = w <= room.x() && h <= room.y();
+ 	if (!mFramed)
+ 		centre = Vector2f(sw / 2.0f, sh / 2.0f);
+diff --git a/es-core/src/Window.cpp b/es-core/src/Window.cpp
+index 442c603..aa3a068 100644
+--- a/es-core/src/Window.cpp
++++ b/es-core/src/Window.cpp
+@@ -1272,9 +1272,7 @@ std::string Window::getCustomSplashScreenImage() {
+ 
+ void Window::setCustomSplashScreen(std::string imagePath, std::string customText, IBindable* bindable)
+ {
+-	if (Settings::getInstance()->getBool("HideWindow"))
+-		return;
+-
++	// Canica: also when the menu hides its window for the game, the launch screen shows while it opens
+ 	if (!Utils::FileSystem::exists(imagePath))
+ 		mSplash = std::make_shared<Splash>(this, getCustomSplashScreenImage(), false, bindable);
+ 	else
+diff --git a/es-core/src/renderers/Renderer.cpp b/es-core/src/renderers/Renderer.cpp
+index 58ec225..318e843 100644
+--- a/es-core/src/renderers/Renderer.cpp
++++ b/es-core/src/renderers/Renderer.cpp
+@@ -1199,6 +1199,19 @@ namespace Renderer
+ 		return true;
+ 	}
+ 
++	void showNow()
++	{
++		using namespace FrameCache;
++
++		if (!recording)
++			return;
++
++		sendNow();
++		shownValid = false;
++		currentFrame++;
++		Instance()->swapBuffers();
++	}
++
+ 	void invalidateFrame()
+ 	{
+ 		FrameCache::shownValid = false;
+diff --git a/es-core/src/renderers/Renderer.h b/es-core/src/renderers/Renderer.h
+index 13bf2de..8e8cfd8 100644
+--- a/es-core/src/renderers/Renderer.h
++++ b/es-core/src/renderers/Renderer.h
+@@ -211,6 +211,9 @@ namespace Renderer
+ 	// (tests), drawAgain draws the same frame once more without the cache, and the two must match.
+ 	void         beginFrame        ();
+ 	bool         endFrame          (const std::function<void()>& drawAgain = nullptr);
++	// A splash drawn inside a kept frame is shown at once (the menu lets go of the screen for a game
++	// before that frame ends)
++	void         showNow           ();
+ 	// The next frame is drawn whatever it holds (the screen may have lost the one it showed)
+ 	void         invalidateFrame   ();
+ 	// RenderOnChangeVerify's second drawing of a frame: what a render does besides drawing (a video's start
+-- 
+2.55.0
+

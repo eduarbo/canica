@@ -4,6 +4,8 @@ import base64
 import hashlib
 import json
 import re
+import struct
+import subprocess
 import tempfile
 import zipfile
 from pathlib import Path
@@ -14,7 +16,7 @@ from layout import CAT, COL, HERE, HOME, KNULLI, PORTABLE_DESCRIPTIONS, RED
 from validate import validate
 
 PUBLIC = HERE / "release"
-ENGINE_SHA = "bdb0cf47eaae6060b9f7716a7fc7e2543b23bbf4e862c7ccd9857a712d55cabc"
+ENGINE_SHA = "83b99d94b279921eab1becf7e3883248b65b8a88993c19970cc95c1581fe03ba"
 WATCHDOG = KNULLI / "07-es-api-events/install/files/launcher.sh"
 LICENSES = ("LICENSE.md", "CREDITS.md", "external/id3v2lib/LICENSE",
             "external/libcheevos/rcheevos/LICENSE", "external/nanosvg/nanosvg_license.txt",
@@ -67,7 +69,7 @@ def license_headers(files):
 
 def theme_sources():
     paths = [HERE / f for f in ("build.py", "switcher.py", "card_screens.py", "Preparar fondos de Canica.sh", "release.py", "validate.py", "layout.py", "games.py", "artwork.py",
-             "utility_art.py", "theme_options.py", "strings.py", "logo_words.py", "check-word-completion.cpp", "check-time-centering.py", "README.md", "palettes.json", "gamesplash.xml")]
+             "utility_art.py", "theme_options.py", "strings.py", "logo_words.py", "check-word-completion.cpp", "check-time-centering.py", "README.md", "palettes.json")]
     paths += list((HERE / "controls").glob("*/*.png")) + list((HERE / "fonts").glob("*")) + [HERE / "licencias" / n for n in OWN_LICENSES] + sorted(p for p in (HERE / "logos").rglob("*") if p.is_file())
     paths += [p for p in PUBLIC.iterdir() if p.is_file()]
     paths += sorted((PUBLIC / "keys").glob("*.pub"))
@@ -129,6 +131,27 @@ def channel_keys(folder):
     return keys
 
 
+def bootlogo(png):
+    """KNULLI's boot logo format, read by the boot loader: a 640x480 BMP with a V5 header, 32-bit BGRA
+    pixels with an opaque alpha, the bottom row first."""
+    raw = subprocess.run(["magick", "png:-", "-alpha", "off", "-depth", "8", "RGB:-"], input=png,
+                         capture_output=True, check=True).stdout
+    width, height = 640, 480
+    if len(raw) != width * height * 3:
+        raise ValueError("El logo de arranque no mide 640x480")
+    pixels = bytearray()
+    for y in reversed(range(height)):
+        row = raw[y * width * 3:(y + 1) * width * 3]
+        line = bytearray(width * 4)
+        line[0::4], line[1::4], line[2::4], line[3::4] = row[2::3], row[1::3], row[0::3], b"\xff" * width
+        pixels += line
+    info = struct.pack("<IiiHHIIiiII", 124, width, height, 1, 32, 3, len(pixels), 2835, 2835, 0, 0)
+    info += struct.pack("<IIII", 0x00FF0000, 0x0000FF00, 0x000000FF, 0xFF000000) + b"BGRs"
+    info += bytes(36 + 12) + struct.pack("<IIII", 4, 0, 0, 0)
+    assert len(info) == 124
+    return b"BM" + struct.pack("<IHHI", 14 + 124 + len(pixels), 0, 0, 14 + 124) + info + bytes(pixels)
+
+
 def package(native, theme, output, keys=PUBLIC / "keys"):
     validate(theme)
     engine = (native / "emulationstation").read_bytes()
@@ -139,6 +162,11 @@ def package(native, theme, output, keys=PUBLIC / "keys"):
     with zipfile.ZipFile(theme) as z:
         payload = {"share/themes/" + name: z.read(name) for name in z.namelist()}
     prefix = "share/system/canica/"
+    # The boot logo in each palette, from the picture the theme shows behind its loading bar
+    for name in sorted(payload):
+        parts = name.split("/")
+        if parts[-1] == "boot.png" and parts[-3] == "art":
+            payload[prefix + f"boot/bootlogo-{parts[-2]}.bmp"] = bootlogo(payload[name])
     for name in LICENSES:
         payload[prefix + "avisos/" + name] = source[name]
     payload[prefix + "avisos/cabeceras.txt"] = license_headers(source)
@@ -179,7 +207,7 @@ def package(native, theme, output, keys=PUBLIC / "keys"):
     sources.update({"nativo/fuente/" + name: data for name, data in source.items()})
     for name in ("build-es.sh", "fat_extract.py", "es-sdl-knulli.h"):
         sources["nativo/herramientas/" + name] = (native / "herramientas" / name).read_bytes()
-    for number in range(111, 137):
+    for number in range(111, 139):
         patch, = (native / "herramientas").glob(f"{number:04d}-*.patch")
         sources["nativo/herramientas/" + patch.name] = patch.read_bytes()
     sources["LEEME.md"] = (PUBLIC / "FUENTES.md").read_bytes()

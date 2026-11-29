@@ -267,6 +267,90 @@ class FastLaunch(unittest.TestCase):
         self.assertIsInstance(mapping.subprocess, module["EvmapyInBackground"])   # still the faster launch
 
 
+class LaunchScreenBar(unittest.TestCase):
+    """The launcher fills the launch screen's bar on the page on show, only for Canica's menu and theme."""
+
+    SPLASH = """<theme><view name="splash" ifSubset="fosforo_style:iris">
+      <image name="bar" extra="true"><pos>0.25 0.5</pos><size>0.5 0.25</size>
+        <color>ff0000FF</color><colorEnd>0000ffFF</colorEnd><visible>false</visible></image></view>
+      <view name="splash" ifSubset="fosforo_style:ambar">
+      <image name="bar" extra="true"><pos>0 0</pos><size>1 0.25</size>
+        <color>00ff00FF</color><colorEnd>00ff00FF</colorEnd><visible>false</visible></image></view></theme>"""
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        root = Path(self.temp.name)
+        self.busy, self.screen, self.info = root / "menu-busy", root / "fb0", root / "fb0-info"
+        self.settings = root / "es_settings.cfg"
+        (root / "gamesplash.xml").write_text(self.SPLASH)
+        self.info.mkdir()
+        for name, value in (("modes", "U:8x4p-59\n"), ("stride", "32\n"), ("bits_per_pixel", "32\n"), ("pan", "0,4\n")):
+            (self.info / name).write_text(value)
+        self.screen.write_bytes(bytes(8 * 8 * 4))       # two pages of 8x4
+        self.settings.write_text('<string name="ThemeSet" value="es-theme-canica" />\n')
+        self.busy.write_text("")
+        self.bar = namespace["LaunchBar"](root / "gamesplash.xml", self.settings, str(self.screen), self.info)
+
+    def pixel(self, x, y):
+        data = self.screen.read_bytes()
+        return tuple(data[(y * 8 + x) * 4:(y * 8 + x) * 4 + 4])
+
+    def test_the_bar_fills_on_the_page_on_show_in_the_palettes_colours(self):
+        self.bar.start(self.busy.exists)
+        self.bar.fill(1.0)
+        # The iris bar: 4x1 pixels from (2, 2) of the second page, red to blue, square ends at this height
+        self.assertEqual(self.pixel(2, 4 + 2), (0, 0, 255, 255))
+        self.assertEqual(self.pixel(5, 4 + 2), (255, 0, 0, 255))
+        self.assertEqual(self.pixel(2, 2), (0, 0, 0, 0))       # the page not on show stays as it was
+        self.assertEqual(self.pixel(6, 4 + 2), (0, 0, 0, 0))   # past the bar
+
+    def test_part_of_the_bar(self):
+        self.bar.start(self.busy.exists)
+        self.bar.fill(0.5)
+        self.assertEqual(self.pixel(3, 4 + 2), (255, 0, 0, 255))
+        self.assertEqual(self.pixel(4, 4 + 2), (0, 0, 0, 0))
+
+    def test_the_chosen_palette(self):
+        self.settings.write_text('<string name="ThemeSet" value="es-theme-canica" />\n'
+                                 '<string name="subset.fosforo_style" value="ambar" />\n')
+        self.bar.start(self.busy.exists)
+        self.bar.fill(1.0)
+        self.assertEqual(self.pixel(0, 4), (0, 255, 0, 255))
+
+    def test_the_launch_screen_comes_back_after_a_clear(self):
+        picture = bytes(range(128)) * 1      # the page on show: 8x4 pixels of 4 bytes
+        data = bytearray(self.screen.read_bytes())
+        data[4 * 32:8 * 32] = picture
+        self.screen.write_bytes(bytes(data))
+        self.bar.start(self.busy.exists)
+        self.screen.write_bytes(bytes(8 * 8 * 4))       # the video mode is set: the display is cleared
+        self.bar.fill(0.5)
+        shown = self.screen.read_bytes()[4 * 32:8 * 32]
+        self.assertEqual(shown[:2 * 32], picture[:2 * 32])   # rows above the bar as they were
+        self.assertEqual(shown[2 * 32 + 2 * 4:2 * 32 + 3 * 4], bytes((0, 0, 255, 255)))
+
+    def test_canicas_menu_is_found_by_its_engine(self):
+        proc = Path(self.temp.name) / "proc"
+        (proc / "12").mkdir(parents=True)
+        (proc / "12" / "exe").symlink_to("/var/run/canica/bin/emulationstation")
+        (proc / "self").mkdir()
+        self.assertTrue(namespace["canica_menu"](proc=str(proc)))
+        (proc / "12" / "exe").unlink()
+        (proc / "12" / "exe").symlink_to("/usr/bin/emulationstation")
+        self.assertFalse(namespace["canica_menu"](proc=str(proc)))
+
+    def test_nothing_without_canicas_menu_or_theme(self):
+        self.busy.unlink()
+        self.bar.start(self.busy.exists)
+        self.bar.fill(1.0)
+        self.settings.write_text('<string name="ThemeSet" value="es-theme-other" />\n')
+        self.busy.write_text("")
+        self.bar.start(self.busy.exists)
+        self.bar.fill(1.0)
+        self.assertEqual(self.screen.read_bytes(), bytes(8 * 8 * 4))
+
+
 class PreparsedFiles(unittest.TestCase):
     """What the warm launcher parses ahead, and when a launch may use it."""
 

@@ -83,7 +83,7 @@ def validate(path):
             parts=PurePosixPath(name).parts
             require(parts[0]=="es-theme-canica" and ".." not in parts and len(parts)>1,"unexpected archive root")
             require((z.getinfo(name).external_attr>>28)==8,"unexpected file type")
-            require(name in ("es-theme-canica/card_screens.py","es-theme-canica/Preparar fondos de Canica.sh",*LICENSES) or name.endswith((".png",".ttf","/fonts/IBMPlexMono-Medium.otf","/OFL.txt","/D-DIN-OFL.txt","/IBMPlexMono-OFL.txt","/theme.xml","/bindings.xml","/gamesplash.xml","/README.md")),"unexpected payload")
+            require(name in ("es-theme-canica/card_screens.py","es-theme-canica/Preparar fondos de Canica.sh",*LICENSES) or name.endswith((".png",".ttf","/fonts/IBMPlexMono-Medium.otf","/OFL.txt","/D-DIN-OFL.txt","/IBMPlexMono-OFL.txt","/theme.xml","/bindings.xml","/gamesplash.xml","/splash.xml","/README.md")),"unexpected payload")
         root=ET.fromstring(z.read("es-theme-canica/theme.xml"))
         order=list(root)
         include=root.find("include")
@@ -109,6 +109,7 @@ def validate(path):
                     "logo missing in one language: "+name)
         require(all(n.replace("/logos/es/","/logos/") in names for n in names if "/art/logos/es/" in n),
                 "a Spanish logo without an English one")
+        boot_splash(z,names,root)
         english=ET.tostring(language_view(root,"en",tx),encoding="unicode")
         for spanish,other in [*TEXT.values(),*ENGINE.values(),*HEADINGS.values()]:
             if spanish!=other and len(spanish)>3:
@@ -116,6 +117,55 @@ def validate(path):
                         "Spanish left on an English console: "+spanish)
         print(f"{len(names)} files, {len(assets)} resolved resources, 32 configurations in English and Spanish, PICO-8, GBA reference geometry and safe defaults")
     print(hashlib.sha256(path.read_bytes()).hexdigest())
+
+
+def boot_splash(z,names,theme):
+    """The loading screen at start-up: one per palette, the boot logo's picture at the screen's size, no
+    system names over it, and the bar where the picture leaves room for it."""
+    from artwork import BOOT_BAR
+    root=ET.fromstring(z.read("es-theme-canica/splash.xml"))
+    looks=[i.get("name") for i in theme.find(f"subset[@name='{setting.STYLE}']")]
+    require([i.get("name") for i in root.find(f"subset[@name='{setting.STYLE}']")]==looks,
+            "the loading screen offers other palettes than the menu")
+    views=root.findall("view[@name='splash']")
+    require([v.get("ifSubset") for v in views]==[f"{setting.STYLE}:{k}" for k in looks],"one loading screen per palette")
+    x,y,w,h=BOOT_BAR
+    for key,v in zip(looks,views):
+        path=v.findtext("image[@name='background']/path")
+        require(path==f"./art/{key}/boot.png" and "es-theme-canica"+path[1:] in names,"loading picture missing: "+key)
+        require(z.read("es-theme-canica"+path[1:])[16:24]==(640).to_bytes(4,"big")+(480).to_bytes(4,"big"),
+                "the loading picture must be 640x480: "+key)
+        require(v.findtext("text[@name='label']/visible")=="false" and v.findtext("text[@name='label']/color")=="00000000",
+                "system names over the loading picture")
+        bar=v.find("image[@name='progressbar']")
+        require(bar.findtext("pos")==f"{x/640:.6g} {y/480:.6g}" and bar.findtext("size")==f"{w/640:.6g} {h/480:.6g}",
+                "loading bar out of place: "+key)
+
+
+def launch_screen(z,names):
+    """The screen while a game opens, one per palette: the capture at its own size and framed, its name,
+    its system, the track of the bar and, hidden from the menu, the bar Canica's launcher fills."""
+    from artwork import LAUNCH_BAR
+    root=ET.fromstring(z.read("es-theme-canica/gamesplash.xml"))
+    looks=[i.get("name") for i in root.find(f"subset[@name='{setting.STYLE}']")]
+    views=root.findall("view[@name='splash']")
+    require(looks and [v.get("ifSubset") for v in views]==[f"{setting.STYLE}:{k}" for k in looks],"one launch screen per palette")
+    x,y,w,h=LAUNCH_BAR
+    where=f"{x/640:.6g} {y/480:.6g}",f"{w/640:.6g} {h/480:.6g}"
+    for key,v in zip(looks,views):
+        require(v.findtext("splash[@name='splash']/exactImage")=="true","the capture must keep its own size: "+key)
+        require(v.findtext("image[@name='background']/origin")=="0.5 0.5" and v.find("image[@name='background']/maxSize") is not None,
+                "the capture's frame needs a centre and a room: "+key)
+        require(v.findtext("text[@name='system']/text")=="{game:system:fullName}","the launch screen names the system: "+key)
+        for name in ("track","bar"):
+            node=v.find(f"image[@name='{name}']")
+            require(node is not None and (node.findtext("pos"),node.findtext("size"))==where,"launch bar out of place: "+key)
+        bar=v.find("image[@name='bar']")
+        require(bar.findtext("visible")=="false" and re.fullmatch("[0-9a-f]{6}FF",bar.findtext("color") or "")
+                and re.fullmatch("[0-9a-f]{6}FF",bar.findtext("colorEnd") or ""),"the launcher's bar needs its colours: "+key)
+        for node in v.iter():
+            if node.tag in ("path","fontPath"):
+                require("es-theme-canica"+node.text[1:] in names,"launch screen file missing: "+node.text)
 
 
 def check(root,z,names,raw,lang):
@@ -223,11 +273,8 @@ def check(root,z,names,raw,lang):
                 and x+sw+2<=sx and sx+mw+2<=hx and abs(w-hx-mw-x)<1 and sy==hy
                 and abs((y+sh/2)-(hy+mh/2))<=1 and local("badgeShadeSize")[0]==round(w),
                 "card marker size, spacing, order or gradient extent")
-    splash=ET.fromstring(z.read("es-theme-canica/gamesplash.xml")).find("view[@name='splash']")
-    require(defaults["esGameLaunchTransition"]=="shortFade" and splash is not None
-            and splash.findtext("splash[@name='splash']/backgroundColor")=="000000FF"
-            and all(splash.findtext(node+"/visible")=="false" for node in ("image[@name='background']", "text[@name='label']")),
-            "game launch must fade in place without a second cover or title")
+    require(defaults["esGameLaunchTransition"]=="shortFade","game launch must fade in place")
+    launch_screen(z,names)
     require(defaults["esGameListXAction"]=="savestates" and "favAction" not in raw,"incorrect X action")
     require(grid.findtext("imagegrid[@name='gamegrid']/animateSelection")=="false","moving game selection background")
     focus=tile.find("ninepatch[@name='selection']")

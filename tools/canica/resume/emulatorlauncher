@@ -93,6 +93,13 @@ QUIET = 15.0
 # session bus): each launch still gets them as the menu gave them, and the warm launcher loads
 # nothing that depends on them.
 SHELL_SET = {"_", "SHLVL", "PWD", "OLDPWD", "DBUS_SESSION_BUS_ADDRESS"}
+# Canica's launch screen, the menu's settings (its theme and palette) and the screen the bar is drawn on
+GAMESPLASH = Path("/userdata/themes/es-theme-canica/gamesplash.xml")
+ES_SETTINGS = Path("/userdata/system/configs/emulationstation/es_settings.cfg")
+FRAMEBUFFER = "/dev/fb0"
+FRAMEBUFFER_INFO = Path("/sys/class/graphics/fb0")
+# The engine that draws the launch screen: Canica's, as its watchdog runs it
+CANICA_MENU = "/var/run/canica/bin/emulationstation"
 
 
 def settings(path):
@@ -309,8 +316,131 @@ def run_scripts_together(log, ended=GAME_ENDED):
             log.debug(f"external script {script.name} {event} done after {took:.3f} s")
         if running:
             timing(f"hooks: {event} {Path(folder).name} {len(running)} scripts, slowest {slowest[1]} {slowest[0]:.3f} s")
+        if event == "gameStart":
+            BAR.fill(0.45)
     run.ended = False
     return run
+
+
+def canica_menu(engine=CANICA_MENU, proc="/proc"):
+    """Whether the menu running is Canica's engine, which draws the launch screen before each game."""
+    try:
+        names = os.listdir(proc)
+    except OSError:
+        return False
+    for name in names:
+        if name.isdigit():
+            try:
+                if os.readlink(f"{proc}/{name}/exe").startswith(engine):
+                    return True
+            except OSError:
+                continue
+    return False
+
+
+class LaunchBar:
+    """The bar on Canica's launch screen, filled at each step while the game opens. The menu has drawn
+    that screen and lets go of the display meanwhile, so the bar goes straight onto the page on show.
+    Where it is and its two colours are the theme's (the hidden «bar» of gamesplash.xml, for the palette
+    the menu shows). Nothing is drawn unless Canica's menu started this launch with Canica's theme.
+    The launch screen is kept as it was at the start and put back with each step: configgen clears
+    the display when it sets the game's video mode."""
+
+    def __init__(self, splash=GAMESPLASH, settings=ES_SETTINGS, screen=FRAMEBUFFER, info=FRAMEBUFFER_INFO):
+        self.splash, self.settings, self.screen, self.info = splash, settings, screen, info
+        self.shape = self.picture = None
+
+    def start(self, menu=canica_menu):
+        self.shape = self.read() if menu() else None
+        self.picture = None
+        display = self.display() if self.shape else None
+        if display is None:
+            return
+        width, height, stride, page = display
+        try:
+            fd = os.open(self.screen, os.O_RDONLY)
+            try:
+                picture = os.pread(fd, stride * height, page * stride)
+            finally:
+                os.close(fd)
+        except OSError:
+            return
+        if len(picture) == stride * height:
+            self.picture = picture
+
+    def display(self):
+        """(width, height, stride, first row on show) of a 32-bit display, else None."""
+        try:
+            mode = re.search(r"(\d+)x(\d+)", (self.info / "modes").read_text())
+            width, height = int(mode.group(1)), int(mode.group(2))
+            stride = int((self.info / "stride").read_text())
+            depth = int((self.info / "bits_per_pixel").read_text())
+            page = int((self.info / "pan").read_text().split(",")[1])
+        except (OSError, AttributeError, ValueError, IndexError):
+            return None
+        return (width, height, stride, page) if depth == 32 else None
+
+    def read(self):
+        try:
+            text = self.settings.read_text(errors="replace")
+            if not re.search(r'name="ThemeSet" value="es-theme-canica"', text):
+                return None
+            chosen = re.search(r'name="subset\.fosforo_style" value="([a-z]+)"', text)
+            views = ET.parse(self.splash).getroot().findall("view[@name='splash']")
+        except (OSError, ET.ParseError):
+            return None
+        view = next((v for v in views if chosen and v.get("ifSubset", "").endswith(":" + chosen.group(1))),
+                    views[0] if views else None)
+        bar = view.find("image[@name='bar']") if view is not None else None
+        try:
+            x, y = (float(v) for v in bar.findtext("pos").split())
+            w, h = (float(v) for v in bar.findtext("size").split())
+            ends = [tuple(int(bar.findtext(k)[i:i + 2], 16) for i in (0, 2, 4)) for k in ("color", "colorEnd")]
+        except (AttributeError, ValueError, TypeError):
+            return None
+        return x, y, w, h, ends
+
+    def fill(self, fraction):
+        display = self.display() if self.shape else None
+        if display is None:
+            return
+        width, height, stride, page = display
+        x, y, w, h, (start, end) = self.shape
+        left, top = round(x * width), round(y * height)
+        w, h = round(w * width), round(h * height)
+        filled = round(w * max(0.0, min(1.0, fraction)))
+        if filled <= 0 or h <= 0:
+            return
+        radius = h / 2
+        try:
+            fd = os.open(self.screen, os.O_RDWR)
+        except OSError:
+            return
+        try:
+            if self.picture is not None and len(self.picture) == stride * height:
+                os.pwrite(fd, self.picture, page * stride)
+            for row in range(h):
+                at = (page + top + row) * stride + left * 4
+                line = bytearray(os.pread(fd, filled * 4, at))
+                if len(line) != filled * 4:
+                    return
+                dy = row + 0.5 - radius
+                for column in range(filled):
+                    # The track's rounded ends: its corners stay as the menu drew them
+                    dx = max(radius - (column + 0.5), (column + 0.5) - (w - radius), 0.0)
+                    if dx * dx + dy * dy > radius * radius:
+                        continue
+                    t = column / max(1, filled - 1)
+                    r, g, b = (round(a + (z - a) * t) for a, z in zip(start, end))
+                    line[column * 4:column * 4 + 4] = bytes((b, g, r, 255))
+                os.pwrite(fd, bytes(line), at)
+        except OSError:
+            pass
+        finally:
+            os.close(fd)
+
+
+BAR = LaunchBar()
 
 
 def timing(step, path=TIMING):
@@ -367,9 +497,11 @@ def after_the_menu(run, busy=MENU_BUSY, limit=3.0):
     normal exit, not the menu's «unknown error». A crash keeps its code."""
     def run_command(command):
         timing("launcher: emulator ready to start")
+        BAR.fill(0.7)
         deadline = time.monotonic() + limit
         while busy.exists() and time.monotonic() < deadline:
             time.sleep(0.02)
+        BAR.fill(0.9)
         timing("launcher: emulator starts")
         try:
             code = run(command)
@@ -401,6 +533,8 @@ def speed_up(stock):
 
 def launch():
     timing("launcher: running")
+    BAR.start()
+    BAR.fill(0.2)
     from configgen import emulatorlauncher as stock
     try:
         speed_up(stock)

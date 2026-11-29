@@ -1,6 +1,17 @@
 """Native PNG artwork. SVG paths are original geometric drawings in a 24-pixel grid."""
 import subprocess
+import tempfile
+from pathlib import Path
 from utility_art import generate_icons
+
+DIN = Path(__file__).parent / "fonts/D-DINCondensed-Bold.ttf"
+# The boot logo and the loading screen share one picture; the loading screen draws its bar over it here
+BOOT_BAR = (220, 404, 200, 6)
+# What Canica is, in words that read the same in English and Spanish
+BOOT_CREDIT = "FORK · KNULLI SCARAB"
+# The launch screen's bar, which Canica's launcher fills while the game opens, and its foot's shade
+LAUNCH_BAR = (220, 436, 200, 6)
+LAUNCH_SHADE = (0, 336, 640, 144)
 
 PATHS = {
     "games": "M5 3h13l2 2v16H4V4z M7 4v6h10V4 M8 16h8m-8 3h6",
@@ -42,14 +53,58 @@ def gradient(stops):
     return f'<defs><linearGradient id="g" x2="1" y2="1" gradientUnits="objectBoundingBox">{colors}</linearGradient></defs>'
 
 
-def marble(out, palette):
+def marble_svg(palette):
+    """The marble in a 48-unit square."""
     vein = gradient(palette["stops"])
     clip = '<clipPath id="ball"><circle cx="24" cy="24" r="21"/></clipPath>'
     body = f'<circle cx="24" cy="24" r="21" fill="#{palette["panel"]}"/>'
     ribbon = '<path d="M-1 33C13 41 22 25 29 16C35 9 41 7 50 9C38 11 34 20 29 28C21 42 9 46 -1 39Z" fill="url(#g)"/>'
     glint = '<path d="M10 18Q12 10 21 8" fill="none" stroke="#fff" stroke-opacity=".85" stroke-width="2.7" stroke-linecap="round"/>'
     rim = f'<circle cx="24" cy="24" r="21" fill="none" stroke="#{palette["accent"]}" stroke-width="2"/>'
-    draw(out, "canica", 48, 48, vein + clip + body + '<g clip-path="url(#ball)">' + ribbon + glint + '</g>' + rim)
+    return vein + clip + body + '<g clip-path="url(#ball)">' + ribbon + glint + '</g>' + rim
+
+
+def marble(out, palette):
+    draw(out, "canica", 48, 48, marble_svg(palette))
+
+
+def boot_screen(out, palette):
+    """The picture that replaces KNULLI's boot logo, also behind the loading screen's bar: the marble,
+    CANICA and the line that says what it is a fork of, in the palette's colours, at the screen's 640x480."""
+    with tempfile.TemporaryDirectory() as temp:
+        work = Path(temp)
+        # A marble 147 pixels across, centred at (320, 150)
+        draw(work, "marble", 168, 168, f'<g transform="scale({168 / 48})">' + marble_svg(palette) + '</g>')
+        subprocess.run(["magick", "-density", "72", "-font", str(DIN), "-background", "none", "-fill", "white",
+                        "-pointsize", "30", "-kerning", "3", "label:" + BOOT_CREDIT, "-trim", "+repage",
+                        str(work / "mask.png")], check=True)
+        width, height = (int(v) for v in subprocess.run(
+            ["magick", "identify", "-format", "%w %h", str(work / "mask.png")],
+            check=True, capture_output=True, text=True).stdout.split())
+        # The palette's stops spread from the first letter to the last, like the menu's ribbons
+        subprocess.run(["magick", *(f"xc:#{c}" for c in palette["stops"]), "+append", "+repage",
+                        "-filter", "Triangle", "-resize", f"{width}x1!", "-scale", f"{width}x{height}!", "+repage",
+                        "(", str(work / "mask.png"), "-alpha", "extract", ")", "-alpha", "off",
+                        "-compose", "CopyOpacity", "-composite", "+repage", str(work / "credit.png")], check=True)
+        subprocess.run(["magick", "-size", "640x480", f"xc:#{palette['canvas']}",
+                        str(work / "marble.png"), "-geometry", "+236+66", "-composite",
+                        "-density", "72", "-font", str(DIN), "-pointsize", "58", "-kerning", "12",
+                        "-fill", f"#{palette['ink']}", "-gravity", "north", "-annotate", "+6+255", "CANICA",
+                        "-gravity", "northwest", str(work / "credit.png"), "-geometry",
+                        f"+{(640 - width) // 2}+324", "-composite", "+repage",
+                        "-alpha", "off", "-depth", "8", "-define", "png:color-type=2",
+                        "-strip", "-define", "png:exclude-chunks=date,time", str(out / "boot.png")], check=True)
+
+
+def launch_art(out, palette):
+    """The launch screen's bar track, and the shade at its foot that keeps the name legible over a
+    capture as tall as the screen (over the canvas it does not show)."""
+    _, _, w, h = LAUNCH_BAR
+    draw(out, "launch-track", w, h, rect(0, 0, w, h, h / 2, "#" + palette["rail"]))
+    shade = (f'<defs><linearGradient id="s" x2="0" y2="1"><stop stop-color="#{palette["canvas"]}" stop-opacity="0"/>'
+             f'<stop offset=".45" stop-color="#{palette["canvas"]}" stop-opacity=".82"/>'
+             f'<stop offset="1" stop-color="#{palette["canvas"]}" stop-opacity=".94"/></linearGradient></defs>')
+    draw(out, "launch-shade", 4, LAUNCH_SHADE[3], shade + rect(0, 0, 4, LAUNCH_SHADE[3], 0, "url(#s)"))
 
 
 def navigation_art(out,palette):
@@ -157,6 +212,8 @@ def generate(out, palettes):
             draw(d,name,24,24,cap)
 
         marble(d,p)
+        boot_screen(d,p)
+        launch_art(d,p)
         navigation_art(d,p)
         focus=rect(0,0,182,33,6,"#283651" if key=="iris" else "#35281f")
         focus+=rect(0,5,3,23,1,"#"+p["accent"])
