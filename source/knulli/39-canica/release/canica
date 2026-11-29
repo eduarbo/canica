@@ -29,6 +29,25 @@ die() {
 same() { test -e "$1" && test "$1" -ef "$2"; }
 # The first minutes after power-on (CANICA_BOOT_WINDOW seconds, for tests)
 booting() { [ "$(cut -d. -f1 /proc/uptime)" -lt "${CANICA_BOOT_WINDOW:-120}" ]; }
+# A game KNULLI's quick resume starts at power-on: the factory menu runs it before its web API answers
+boot_game() { [ -n "$(knulli-settings-get global.bootgame.path 2>/dev/null || true)" ]; }
+# Whether process $1 has started others (a game on its way)
+has_children() {
+    local file stat fields
+    for file in /proc/[0-9]*/stat; do
+        read -r stat <"$file" 2>/dev/null || continue
+        read -r -a fields <<<"${stat##*) }"
+        [ "${fields[1]:-}" = "$1" ] && return 0
+    done
+    return 1
+}
+# Canica is on in KNULLI's services: off only after «disable», which KNULLI runs before «stop»
+enabled() {
+    local services
+    services=$(knulli-settings-get system.services) || return 0
+    case " $services " in *" canica "*) return 0 ;; esac
+    return 1
+}
 digest() { sha256sum "$1" | cut -d' ' -f1; }
 # The kit whose menu did not start on this console: the updater leaves its inventory digest here.
 held() { [ -f "$updates/hold" ] && [ "$(tr -d ' \n' <"$updates/hold")" = "$(digest "$pack/SHA256SUMS")" ]; }
@@ -38,16 +57,56 @@ palette() {
     sed -n 's/.*name="subset\.fosforo_style" value="\([a-z]*\)".*/\1/p' \
         /userdata/system/configs/emulationstation/es_settings.cfg 2>/dev/null | head -n 1
 }
-# Write $1 as the boot logo. The boot partition goes back to read-only if it was.
+# Not on a low battery without a charger: a power cut while /boot is written could damage it
+battery_ok() {
+    local dir capacity status
+    for dir in /sys/class/power_supply/*; do
+        [ -r "$dir/capacity" ] || continue
+        read -r capacity <"$dir/capacity" || continue
+        status=
+        [ -r "$dir/status" ] && read -r status <"$dir/status"
+        case "$status" in Charging|Full) return 0 ;; esac
+        [ "$capacity" -ge 20 ] 2>/dev/null || return 1
+    done
+    return 0
+}
+# Write $1 as the boot logo. A logo of the same size is written over the old one in place, so the
+# boot partition's file table does not change; another size goes through a copy and a rename. The
+# partition goes back to read-only if it was.
 put_boot() {
     local options= device mount_point type flags rest ok=0
     while read -r device mount_point type flags rest; do
         [ "$mount_point" = /boot ] && options=$flags
     done </proc/mounts
     case ",$options," in *,ro,*) mount -o remount,rw /boot || return 1 ;; esac
-    { cp "$1" "$boot.canica" && sync && mv -f "$boot.canica" "$boot" && sync; } || ok=1
+    python3 -I -c 'import os, sys
+data = memoryview(open(sys.argv[1], "rb").read())
+if os.path.getsize(sys.argv[2]) != len(data):
+    sys.exit(3)
+fd = os.open(sys.argv[2], os.O_WRONLY)
+try:
+    while data:
+        data = data[os.write(fd, data):]
+    os.fsync(fd)
+finally:
+    os.close(fd)' "$1" "$boot" || ok=$?
+    if [ "$ok" = 3 ]; then
+        ok=0
+        { cp "$1" "$boot.canica" && sync && mv -f "$boot.canica" "$boot"; } || { rm -f "$boot.canica"; ok=1; }
+    fi
+    sync
     case ",$options," in *,ro,*) mount -o remount,ro /boot || log "/boot sigue en escritura" ;; esac
     return $ok
+}
+# One of Canica's logos: the last one written here or one of this kit's
+ours() {
+    local mine logo
+    mine=$(digest "$1")
+    [ "$mine" = "$(cat "$keep/written.sha256" 2>/dev/null)" ] && return 0
+    for logo in "$pack"/boot/bootlogo-*.bmp; do
+        [ -f "$logo" ] && [ "$mine" = "$(digest "$logo")" ] && return 0
+    done
+    return 1
 }
 # KNULLI's boot logo becomes Canica's, in the menu's palette. Whatever is there and is not the last one
 # written here is KNULLI's, a firmware update's included, and is kept to put back.
@@ -57,17 +116,19 @@ bootlogo() {
     [ -f "$want" ] || want="$pack/boot/bootlogo-iris.bmp"
     [ -f "$want" ] || return 0
     cmp -s "$want" "$boot" && return 0
+    battery_ok || return 0
     mkdir -p "$keep"
-    if [ "$(digest "$boot")" != "$(cat "$keep/written.sha256" 2>/dev/null)" ]; then
+    if ! ours "$boot"; then
         cp "$boot" "$keep/knulli.bmp.new" && mv -f "$keep/knulli.bmp.new" "$keep/knulli.bmp" || return 1
     fi
+    # Recorded first: a power cut right after the write must not make Canica's logo pass for KNULLI's
+    digest "$want" >"$keep/written.sha256" && sync
     put_boot "$want" || return 1
-    digest "$want" >"$keep/written.sha256"
 }
 # Canica turned off: KNULLI's boot logo back, unless something else replaced Canica's meanwhile
 bootlogo_back() {
     [ -f "$boot" ] && [ -f "$keep/knulli.bmp" ] || return 0
-    [ "$(digest "$boot")" = "$(cat "$keep/written.sha256" 2>/dev/null)" ] || return 0
+    ours "$boot" || return 0
     put_boot "$keep/knulli.bmp" || return 1
     rm -f "$keep/written.sha256"
 }
@@ -87,7 +148,6 @@ start() {
         *" fosforo "*|*" es_patched "*) die "Otro servicio controla el menú. Desactívalo en Servicios y reinicia." \
             "Another service controls the menu. Turn it off in Services and restart." ;;
     esac
-    bootlogo || log "No se pudo poner el logo de arranque de Canica"
     mkdir -p "$run"
     if [ "$(knulli-settings-get system.quickresume || true)" = 0 ]; then
         rm -f "$run/resume.enabled"
@@ -103,6 +163,10 @@ start() {
     # Check the whole transfer before taking over. Settings and library data stay outside this manifest.
     [ "$(digest "$pack/SHA256SUMS")" = "@INVENTORY_SHA256@" ] || die "Índice de archivos incompleto" "Incomplete file index"
     (cd /userdata && sha256sum -c "$pack/SHA256SUMS" >/dev/null) || die "Copia incompleta o modificada" "Incomplete or changed copy"
+    # The verified kit's boot logo; not while the updater restarts the service for the next kit
+    if [ -z "${CANICA_UPDATER:-}" ]; then
+        bootlogo || log "No se pudo poner el logo de arranque de Canica"
+    fi
     mkdir -p "$run/bin" "$run/state"
     for file in bin/emulationstation launcher watchdog.sh manifest; do
         if [ -x "$run/$file" ] && cmp -s "$pack/$file" "$run/$file"; then continue; fi
@@ -128,13 +192,17 @@ start() {
             [ -f "$ticket" ] && same "$run/launcher" "$target" || exit 0
             for pid in $(pidof emulationstation || true); do
                 same "/proc/$pid/exe" "$stock" || continue
-                code=$(curl -s -m 1 -o /dev/null -w '%{http_code}' "$api/runningGame") || true
-                # Still loading at boot: the factory menu shows nothing yet, so it stops now instead of
-                # loading in full first (KNULLI starts it again, as Canica's menu). That saves seconds.
-                if [ "$code" != 200 ] && [ "$code" != 201 ] && booting; then
+                if code=$(curl -s -m 1 -o /dev/null -w '%{http_code}' "$api/runningGame"); then refused=; else refused=$?; fi
+                # Still loading at boot (its web API refuses connections): the factory menu shows nothing
+                # yet, so it stops now instead of loading in full first (KNULLI starts it again, as
+                # Canica's menu). That saves seconds. Not when it is merely slow to answer, nor while it
+                # starts a game: one quick resume booked for power-on, or any it launched.
+                if [ "$refused" = 7 ] && booting && ! boot_game && ! has_children "$pid" \
+                    && [ -e /var/run/emulationstation-standalone ]; then
                     exec 9>/var/run/canica-service.lock
                     flock -x 9
                     [ -f "$ticket" ] && same "$run/launcher" "$target" && same "/proc/$pid/exe" "$stock" || exit 0
+                    has_children "$pid" && continue
                     kill -TERM "$pid" 2>/dev/null || true
                     exit 0
                 fi
@@ -158,8 +226,9 @@ start() {
 
 stop() {
     rm -f "$run"/restart.* "$run/resume.enabled"
-    # The updater stops the service only to start the next kit: the logo stays
-    if [ -z "${CANICA_UPDATER:-}" ]; then
+    # KNULLI's logo comes back only when Canica is turned off: not at every power-off (KNULLI stops
+    # each service that is on) nor when the updater restarts the service for the next kit
+    if [ -z "${CANICA_UPDATER:-}" ] && ! enabled; then
         bootlogo_back || log "No se pudo devolver el logo de arranque de KNULLI"
     fi
     if same "$run/launcher" "$target"; then umount "$target"; fi

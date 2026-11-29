@@ -20,12 +20,12 @@ THEME = 'themes/es-theme-canica'
 ENGINE = 'system/canica'
 SERVICE = 'system/services/canica'
 ADAPTER = 'system/configs/emulationstation/resume/emulatorlauncher'
-ADAPTER_SHA = '01f2a8243c159576ae64f04882b8e1c037b39ff9171884a200baf2e125e0db88'
+ADAPTER_SHA = '73554a3fd40de147ba17271fac45eabdfa4cea567b5b932bf8acfebab714492e'
 ROOT = Path('/userdata')
 LOCK = '/var/run/canica-installer.lock'
 CONF = '/userdata/system/knulli.conf'
 PACKAGES = {
-    'canica-1.0.1-rc43-rg35xx-h.zip': '160dba5cc7ca37aa0ac9487dab5bdf809e9b6af6194bba9bcde654f1cfadbc54',
+    'canica-1.0.1-rc43-rg35xx-h.zip': 'cb89d6611b8fe60385f860841cd9f1895852245c1c9413aeab8ed9c2f84e3210',
     'canica-1.0.1-rc42-rg35xx-h.zip': '6f1f741e220170c3ba50948c55fa4dde8b62f2d0c8625c6b4b80fc20d3c309d1',
     'canica-1.0.1-rc41.3-rg35xx-h.zip': '4d8eb9df585706eb00e7b468f7cbfd1553768e244ea9dc6bd79a585820dcb857',
     'canica-1.0.1-rc41.2-rg35xx-h.zip': 'a25bd693782f7204eee81a74e5ec04b6ab923f725e4e0913940d7deca0d298ec',
@@ -54,7 +54,7 @@ PACKAGES = {
 PREVIOUS = {
     # RC43 shows Canica's boot logo and the game's capture while it opens.
     ('system/canica/SHA256SUMS',
-     '9e59805fc02444c45a75b08ba9ece9b2b9785f17b4f58bb525a6510edf2b228d'): {
+     '531796e6501d603935d425993e55248cef1950196318d8d8e02c6ede6de8058d'): {
         '065f244ce30535917bb1b33a3a2ac2290466c522fa5c17b18d8a7407bef315ae',
         '13a65765d47dda47b4a0a1e143b49a38e0e3905883deb1fab731f8244ea3a997',
         '2534d448237a741768b6022f691c8c161b698603d649c81746b5199693ade708',
@@ -79,7 +79,7 @@ PREVIOUS = {
         'f91248aa2f4a71face0ec382fe4894501bb32aa8de789c236426a6c09fdeee85',
     },
     ('system/canica/bin/emulationstation',
-     '83b99d94b279921eab1becf7e3883248b65b8a88993c19970cc95c1581fe03ba'): {
+     '33d853f88a6cbeeb083bad0f5568aa279adc527bb224e5018069b45c0271008b'): {
         '19f3dfe9de2b562f67590e0bd84310eeeb7b11ba02dd3f70a39231b307b036df',
         '39235ef32ef9aa0ee3ec6274ab0877346cc5594446e2535f4e80cd41661f8314',
         '720bcdd11fe1d4e0be39b316050253fb921d092bf62efe9291e0b7221dbbd797',
@@ -113,7 +113,7 @@ PREVIOUS = {
         'bffc7d5c990e8b57cac2b6ade6558dd3aa26d73eeea99e91017be638b3c63332',
     },
     ('system/services/canica',
-     'd4223fd42ef0555edd55ee9e378036f45fa3faa85309136697c4cf2949abdba2'): {
+     '267252792099ac2b3795bf06d12ae3ae69a4c5e9a85f34bcc356e9882aa954f7'): {
         '12a6d9c99ea5a8559beda40897b2399dd29d2c5cf6d022bb8e3bda287e2e0498',
         '251ef74893151c75de854d8b46bccb23d5f8fb4c4fb3073f2c89236279928d7d',
         '27928228e36e2db417cf46ac11d674580a7c12efa95ed7e728c986e1cbbc8794',

@@ -1,0 +1,58 @@
+From d74c99a36958bb52204f9b5e408a9156b0f2cc15 Mon Sep 17 00:00:00 2001
+From: Eduardo Ruiz <335073+eduarbo@users.noreply.github.com>
+Date: Sat, 28 Nov 2026 20:51:42 -0800
+Subject: [PATCH] Close the launch screen before the menu lets go of the
+ display
+
+With HideWindow the renderer is torn down for the game. The launch
+screen used to take its fonts and images off the reload list (those
+are shared with the menu) and outlive the old renderer. It now keeps
+them reloadable and is closed right after it is shown: what it drew
+stays on the display.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ es-app/src/FileData.cpp | 2 ++
+ es-core/src/Splash.cpp  | 6 +++---
+ 2 files changed, 5 insertions(+), 3 deletions(-)
+
+diff --git a/es-app/src/FileData.cpp b/es-app/src/FileData.cpp
+index fd23b6d..5b2cad1 100644
+--- a/es-app/src/FileData.cpp
++++ b/es-app/src/FileData.cpp
+@@ -810,6 +810,8 @@ bool FileData::launchGame(Window* window, LaunchGameOptions options)
+ 			window->renderSplashScreen();
+ 			Renderer::showNow();
+ 		}
++		// Closed while its renderer is alive: what it drew stays on the display
++		window->closeSplashScreen();
+ 	}
+ 
+ 	if (FILE* busy = fopen(menuBusy, "w"))
+diff --git a/es-core/src/Splash.cpp b/es-core/src/Splash.cpp
+index d8015e3..2b6e300 100644
+--- a/es-core/src/Splash.cpp
++++ b/es-core/src/Splash.cpp
+@@ -216,7 +216,9 @@ Splash::Splash(Window* window, const std::string image, bool fullScreenBackGroun
+ 			BindingManager::updateBindings(extra, bindable);
+ 	}
+ 
+-	if (!fullScreenBackGround)
++	// Canica's launch screen keeps its fonts and images where the menu reloads them: they are shared
++	// with the menu, and the launch screen is closed before the menu lets go of the display
++	if (!fullScreenBackGround && !mExactImage)
+ 	{
+ 		auto removeReloadable = [](GuiComponent* p)
+ 		{
+@@ -304,8 +306,6 @@ void Splash::placeExactImage(const std::string& path, const ThemeData::ThemeElem
+ 	mFrame[1] = y - pad;
+ 	mFrame[2] = w + pad * 2;
+ 	mFrame[3] = h + pad * 2;
+-
+-	ResourceManager::getInstance()->removeReloadable(mTexture);
+ }
+ 
+ Splash::~Splash()
+-- 
+2.55.0
+

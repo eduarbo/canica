@@ -87,7 +87,7 @@ in_sc bash "$svc" start
 test "$sc$target" -ef "$sc/var/run/canica/launcher"
 env LD_BIND_NOW=1 chroot "$sc" "$target" --help >/tmp/candidate-usage
 grep '^Version' /tmp/candidate-usage
-test "$(sha256sum "$sc/var/run/canica/bin/emulationstation" | cut -d' ' -f1)" = 83b99d94b279921eab1becf7e3883248b65b8a88993c19970cc95c1581fe03ba
+test "$(sha256sum "$sc/var/run/canica/bin/emulationstation" | cut -d' ' -f1)" = 33d853f88a6cbeeb083bad0f5568aa279adc527bb224e5018069b45c0271008b
 in_sc knulli-services stop canica
 check_stock
 test "$(loops)" = 1                # stopping Canica leaves the updater, and starts never add a second one

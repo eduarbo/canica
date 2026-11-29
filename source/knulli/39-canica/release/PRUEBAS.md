@@ -2,15 +2,35 @@
 
 ## RC43 · Logo de arranque y pantalla al abrir un juego
 
-Ejecutable nuevo (parches 0137 y 0138) y adaptador nuevo. El servicio escribe en `/boot/bootlogo.bmp` el logo de Canica en la variante del menú, con «FORK · KNULLI SCARAB»: un BMP de 640×480 y 32 bits con la misma cabecera que el de KNULLI. Antes guarda el que encuentre (el de KNULLI o el que traiga una actualización) en `system/canica-boot/knulli.bmp` y lo devuelve al apagar el servicio, pero no cuando el actualizador lo reinicia. `/boot` vuelve a sólo lectura. La pantalla de carga (`splash.xml`, una vista por variante) repite esa imagen con la barra.
+Ejecutable nuevo (parches 0137 a 0139) y adaptador nuevo.
 
-Al abrir un juego (`gamesplash.xml`) se ve la captura de su ficha a su tamaño; si es mayor que la pantalla, a la mitad exacta (o a un tercio), promediada al cargar. Si cabe en 600×318 va enmarcada; si no, centrada con una sombra al pie. Debajo, el nombre, el sistema y la barra. El motor muestra esa pantalla al momento y en las dos páginas de la pantalla, también con la ventana oculta para el juego, y la cierra al volver. El lanzador llena la barra en cuatro pasos (20, 45, 70 y 90 %) en la página visible y repone la pantalla después de que configgen la borra al fijar el modo de vídeo. Sólo dibuja con el motor de Canica y su tema.
+**Logo.** El servicio escribe en `/boot/bootlogo.bmp` el logo de Canica en la variante del menú, con «FORK · KNULLI SCARAB»: un BMP de 640×480 y 32 bits con la misma cabecera que el de KNULLI. Sólo lo escribe desde un kit ya verificado, nunca cuando el actualizador reinicia el servicio y nunca con menos de 20 % de batería sin cargador. Si el tamaño coincide, lo sobrescribe en el sitio con fsync, sin cambiar la tabla de la FAT; si no, copia y renombra. Antes guarda el que encuentre (el de KNULLI o el que traiga una actualización) en `system/canica-boot/knulli.bmp`. Lo devuelve sólo cuando Canica se apaga en Servicios (KNULLI hace `disable` y luego `stop`), no en cada apagado, aunque KNULLI llama `stop` en cada servicio activo al apagarse. `/boot` vuelve a sólo lectura. La pantalla de carga (`splash.xml`, una vista por variante) repite esa imagen con la barra.
 
-Al encender, KNULLI arranca primero el menú de fábrica. En los dos primeros minutos tras encender, el servicio ahora lo detiene si todavía está cargando, en lugar de esperar a que cargue completo para pedirle que salga.
+**Al abrir un juego** (`gamesplash.xml`) se ve la captura de su ficha a su tamaño. Si es mayor que la pantalla, sale a la mitad exacta (o a un tercio), promediada al cargar. Si cabe en 600×318 va enmarcada; si no, centrada con una sombra al pie. Debajo van el nombre, el sistema y la barra. El motor muestra esa pantalla al momento y en las dos páginas de la pantalla, también con la ventana oculta para el juego, y la cierra antes de soltar la pantalla. Sus fuentes e imágenes, compartidas con el menú, siguen en la lista de recarga. El lanzador llena la barra en cuatro pasos (20, 45, 70 y 90 %) en la página visible y repone la pantalla después de que configgen la borra al fijar el modo de vídeo. Sólo dibuja con el motor de Canica y su tema.
 
-Comprobado fuera de la consola: `validate.py` revisa por variante la pantalla de carga y la de abrir un juego. `probar-servicio.sh` añade el menú de fábrica detenido al encender y el logo: se pone, sigue la variante, se queda con el actualizador, guarda el de una actualización de KNULLI y vuelve al apagar. Actualizador 31, vigía 11, instalador 16, adaptador 33 (seis de la barra). Tema, kit y fuentes se reprodujeron byte a byte desde el ZIP de fuentes.
+**Al encender**, KNULLI arranca primero el menú de fábrica. En los dos primeros minutos el servicio lo detiene, en vez de esperar a que cargue completo, sólo si su API todavía rechaza conexiones, no hay un juego reservado por el «Reanudar rápido» (`global.bootgame.path`), no ha lanzado nada y el bucle de KNULLI sigue activo.
 
-En la consola, con motor, tema y adaptador en vista previa (retirada después): la pantalla de carga en Iris coincide con el mockup. Al abrir Pokémon Yellow, su captura de 160×144 aparece enmarcada con el nombre, «Game Boy Color» y la barra (colores medidos `ffe7b7` a `cfcbff`). Una captura con filtro de 534×480 sale idéntica píxel a píxel a su archivo, y una de 1024×896 (EarthBound) sale a 512×448, igual a su reducción 2:1 promediada. Arranque medido desde el kernel: antes, el menú de Canica empezaba a los 25,2 s y respondía a los 27,7 s; con el servicio nuevo empieza a los 17,9 s y responde a los 22,8 s. El logo se escribió en `/boot` y después se restauró el de KNULLI. La pantalla del cargador de arranque no se puede capturar desde el sistema.
+**Arreglo de un fallo desde RC41.** `knulli-es-swissknife --emukill`, con el que el vigía guarda y apaga, sólo termina los hijos del `emulatorlauncher` más reciente. El juego del lanzador precalentado no lo era, así que no se cerraba. Ahora el cliente deja un suplente (`sleep`) como hijo; si `emukill` lo termina, el lanzador manda SIGTERM a lo que lanzó el juego, del más profundo al más alto, y el lanzamiento sigue con sus scripts de cierre.
+
+**Revisión.** Dos revisores independientes, en una ronda, dijeron «publicar tras corregir». Se corrigieron sus hallazgos altos y medios: el logo devuelto en cada apagado, el juego del «Reanudar rápido» detenido al encender, la escritura en `/boot` (en el sitio, con batería, sólo desde el kit verificado), el menú de fábrica detenido sólo si rechaza conexiones, los recursos de la pantalla de juego y el modo actual de la pantalla para la barra.
+
+**Comprobado fuera de la consola.** `validate.py` revisa por variante la pantalla de carga y la de abrir un juego. `probar-servicio.sh` cubre:
+- el menú de fábrica detenido al encender, y no detenido con un juego reservado;
+- el logo: se pone, sigue la variante, se queda al apagar y con el actualizador, no se escribe con batería baja ni en el reinicio del actualizador, guarda el de una actualización de KNULLI y vuelve al apagar Canica, sin copias a medias.
+
+Actualizador 31, vigía 11, instalador 16, adaptador 35 (ocho de la barra y de `emukill`). Tema, kit y fuentes se reproducen byte a byte desde el ZIP de fuentes.
+
+**En la consola**, con vista previa en tmpfs (retirada después):
+- La pantalla de carga en Iris coincide con el mockup.
+- Al abrir Pokémon Yellow, su captura de 160×144 aparece enmarcada con el nombre, «Game Boy Color» y la barra; los colores medidos van de `ffe7b7` a `cfcbff`.
+- Una captura con filtro de 534×480 sale idéntica píxel a píxel a su archivo. Una de 1024×896 (EarthBound) sale a 512×448, igual a su reducción 2:1 promediada.
+- Tras abrir y cerrar dos juegos, el menú queda idéntico salvo el reloj.
+- `--emukill` cerró un juego precalentado: RetroArch guardó su `.srm` y el menú volvió.
+- Con el servicio nuevo (contra el inventario de RC42), al encender cargando se escribió el logo de Canica y se guardó el de KNULLI. Tras otro apagado y encendido, el logo seguía sin reescribirse. Al apagar Canica en Servicios volvió el de KNULLI, con `/boot` en sólo lectura.
+- Arranque medido desde el kernel: antes, el menú de Canica empezaba a los 25,2 s y respondía a los 27,7 s; ahora empieza a los 17,9 s y responde a los 22,8 s.
+- La pantalla del cargador de arranque no se puede capturar desde el sistema.
+
+La consola quedó en RC42.
 
 ## RC42 · Canica en inglés
 

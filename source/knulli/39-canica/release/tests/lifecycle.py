@@ -18,9 +18,11 @@ def service(action):
     ).strip()
 
 
-def boot_stop():
-    """At power-on the factory menu that is still loading (its web API silent) stops at once, so KNULLI
-    starts Canica's menu without loading the factory one in full first."""
+CONF = ROOT / "userdata/system/knulli.conf"
+
+
+def held_factory_menu():
+    """A factory menu process that stays alive until its pipe is read: (process, read end)."""
     read_fd, write_fd = os.pipe()
     os.set_blocking(write_fd, False)
     try:
@@ -31,14 +33,35 @@ def boot_stop():
     process = subprocess.Popen(["chroot", ROOT, "/usr/bin/emulationstation", "--help"],
                                stdout=write_fd, stderr=subprocess.DEVNULL)
     os.close(write_fd)
+    exe = Path("/proc", str(process.pid), "exe")
+    for _ in range(100):
+        if exe.samefile(ROOT / "usr/bin/emulationstation"):
+            break
+        time.sleep(0.02)
+    return process, read_fd
+
+
+def boot_stop():
+    """At power-on the factory menu that is still loading (its web API silent) stops at once, so KNULLI
+    starts Canica's menu without loading the factory one in full first; not when quick resume booked a
+    game for power-on, which that menu starts before its web API answers."""
+    booting = ["chroot", ROOT, "env", "CANICA_BOOT_WINDOW=999999999", "bash", SERVICE, "start"]
+    plain = CONF.read_text()
+    CONF.write_text(plain + "global.bootgame.path=/userdata/roms/gb/Demo.gb\n")
+    process, read_fd = held_factory_menu()
     try:
-        exe = Path("/proc", str(process.pid), "exe")
-        for _ in range(100):
-            if exe.samefile(ROOT / "usr/bin/emulationstation"):
-                break
-            time.sleep(0.02)
-        subprocess.check_call(["chroot", ROOT, "env", "CANICA_BOOT_WINDOW=999999999", "bash", SERVICE, "start"],
-                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        subprocess.check_call(booting, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        time.sleep(4)
+        assert process.poll() is None, "Se detuvo el menú de fábrica con un juego reservado para el arranque"
+    finally:
+        os.close(read_fd)
+        process.wait(timeout=5)
+        CONF.write_text(plain)
+    service("stop")
+
+    process, read_fd = held_factory_menu()
+    try:
+        subprocess.check_call(booting, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         assert process.wait(timeout=8) == -15, "El menú de fábrica no se detuvo al arrancar"
     finally:
         os.close(read_fd)
@@ -48,12 +71,16 @@ def boot_stop():
 
 
 def boot_logo():
-    """Canica's boot logo in the menu's palette; KNULLI's kept, a firmware update's included, and put back
-    when Canica is turned off, but not when the updater restarts the service."""
+    """Canica's boot logo in the menu's palette, written only from a verified kit, not by the updater's
+    restart and not on a low battery. KNULLI's is kept, a firmware update's included, and comes back
+    only when Canica is turned off: not at power-off, when KNULLI stops every service that is on, nor
+    when the updater restarts the service."""
     boot = ROOT / "boot/bootlogo.bmp"
     kit = ROOT / "userdata/system/canica/boot"
     kept = ROOT / "userdata/system/canica-boot/knulli.bmp"
     settings = ROOT / "userdata/system/configs/emulationstation/es_settings.cfg"
+    battery = ROOT / "sys/class/power_supply/battery"
+    plain = CONF.read_text()
 
     def read_only():
         return [line.split()[3].split(",")[0] for line in Path("/proc/mounts").read_text().splitlines()
@@ -64,23 +91,53 @@ def boot_logo():
         boot.write_bytes(data)
         subprocess.check_call(["mount", "-o", "remount,ro", str(ROOT / "boot")])
 
-    assert boot.read_bytes() == b"KNULLI boot logo\n", "Faltó devolver el logo de KNULLI"
+    def palette(name):
+        settings.parent.mkdir(parents=True, exist_ok=True)
+        settings.write_text('<?xml version="1.0"?>\n<config>\n\t<string name="subset.fosforo_style" value="%s" />\n'
+                            '</config>\n' % name)
+
+    def updater(action):
+        subprocess.check_call(["chroot", ROOT, "env", "CANICA_UPDATER=1", "bash", SERVICE, action],
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    def logo(name):
+        return (kit / ("bootlogo-%s.bmp" % name)).read_bytes()
+
     service("start")
-    assert boot.read_bytes() == (kit / "bootlogo-iris.bmp").read_bytes(), "Falta el logo de Canica"
+    assert boot.read_bytes() == logo("iris"), "Falta el logo de Canica"
     assert kept.read_bytes() == b"KNULLI boot logo\n" and read_only(), "Logo de KNULLI sin guardar o /boot en escritura"
-    settings.parent.mkdir(parents=True, exist_ok=True)
-    settings.write_text('<?xml version="1.0"?>\n<config>\n\t<string name="subset.fosforo_style" value="ambar" />\n</config>\n')
+    service("stop")
+    assert boot.read_bytes() == logo("iris"), "Se quitó el logo al apagar la consola"
+    palette("ambar")
     service("start")
-    assert boot.read_bytes() == (kit / "bootlogo-ambar.bmp").read_bytes(), "El logo no siguió la paleta"
-    subprocess.check_call(["chroot", ROOT, "env", "CANICA_UPDATER=1", "bash", SERVICE, "stop"],
-                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    assert boot.read_bytes() == (kit / "bootlogo-ambar.bmp").read_bytes(), "El actualizador quitó el logo"
+    assert boot.read_bytes() == logo("ambar") and read_only(), "El logo no siguió la paleta"
+    CONF.write_text("system.services=\n")
+    updater("stop")
+    CONF.write_text(plain)
+    assert boot.read_bytes() == logo("ambar"), "El actualizador quitó el logo"
+    palette("iris")
+    updater("start")
+    assert boot.read_bytes() == logo("ambar"), "El reinicio del actualizador escribió en /boot"
+    service("stop")
+    battery.mkdir(parents=True)
+    (battery / "capacity").write_text("10\n")
+    (battery / "status").write_text("Discharging\n")
+    service("start")
+    assert boot.read_bytes() == logo("ambar"), "Se escribió en /boot con la batería baja"
+    service("stop")
+    for name in ("capacity", "status"):
+        (battery / name).unlink()
+    battery.rmdir()
     firmware_writes(b"KNULLI 2\n")
     service("start")
-    assert boot.read_bytes() == (kit / "bootlogo-ambar.bmp").read_bytes() and kept.read_bytes() == b"KNULLI 2\n", \
+    assert boot.read_bytes() == logo("iris") and kept.read_bytes() == b"KNULLI 2\n", \
         "No se guardó el logo de una actualización de KNULLI"
+    # Turned off in Services: KNULLI disables it, then stops it
+    CONF.write_text("system.services=\n")
     service("stop")
+    CONF.write_text(plain)
     assert boot.read_bytes() == b"KNULLI 2\n" and read_only(), "Faltó devolver el logo de KNULLI"
+    assert not list((ROOT / "boot").glob("*.canica")), "Quedó una copia a medias en /boot"
     settings.unlink()
 
 

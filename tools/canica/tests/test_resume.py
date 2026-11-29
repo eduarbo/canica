@@ -305,6 +305,13 @@ class LaunchScreenBar(unittest.TestCase):
         self.assertEqual(self.pixel(2, 2), (0, 0, 0, 0))       # the page not on show stays as it was
         self.assertEqual(self.pixel(6, 4 + 2), (0, 0, 0, 0))   # past the bar
 
+    def test_the_current_mode_places_the_bar(self):
+        (self.info / "modes").write_text("U:16x8p-59\nU:8x4p-59\n")    # another output listed first
+        (self.info / "mode").write_text("U:8x4p-59\n")
+        self.bar.start(self.busy.exists)
+        self.bar.fill(1.0)
+        self.assertEqual(self.pixel(2, 4 + 2), (0, 0, 255, 255))
+
     def test_part_of_the_bar(self):
         self.bar.start(self.busy.exists)
         self.bar.fill(0.5)
@@ -553,6 +560,40 @@ class WarmLauncher(unittest.TestCase):
             time.sleep(0.01)
         else:
             self.fail("the launch outlived its client")
+
+    def test_emukill_ends_the_game_and_the_launch_goes_on(self):
+        """emukill ends the children of the newest emulatorlauncher: here the client's stand-in.
+        The warm launcher then ends the game, and the launch finishes as after any game."""
+        import subprocess
+        import time
+        game = self.root / "game.pid"
+        after = self.root / "after"
+
+        def run_here():
+            emulator = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
+            game.write_text(str(emulator.pid))
+            emulator.wait()
+            after.write_text("gameStop")
+            return 7
+        import sys
+        self.serve(run_here)
+        pid, read = self.client(["emulatorlauncher"])
+        for _ in range(300):
+            if game.exists() and game.read_text():
+                break
+            time.sleep(0.01)
+        stand_in = None
+        for _ in range(300):
+            found = subprocess.run(["pgrep", "-P", str(pid)], capture_output=True, text=True).stdout.split()
+            if found:
+                stand_in = int(found[0])
+                break
+            time.sleep(0.01)
+        self.assertIsNotNone(stand_in, "the client has no child for emukill to end")
+        os.kill(stand_in, self.signal.SIGTERM)          # what emukill does
+        self.assertEqual(self.exited(pid, within=10), 7)
+        self.output(read)
+        self.assertEqual(after.read_text(), "gameStop")
 
     def test_a_new_version_ends_it_and_the_launch_runs_here(self):
         server = self.serve(lambda: 0)

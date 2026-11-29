@@ -54,24 +54,24 @@ I use RomM as the shared library for my Anbernic and my TVs. Grout on the handhe
 | Part | Exact input |
 | --- | --- |
 | Base system | RG35XX H Scarab `20260511` image, SHA-256 `c28a96f88b07e3adb4ea76b9874cd18ae177ec216bec2dac87c68795fb81291c` |
-| Frontend | [EmulationStation `c9a4dd8`](https://github.com/eduarbo/batocera-emulationstation/tree/c9a4dd8) with the [four Scarab packaging patches](https://github.com/eduarbo/knulli-linux/tree/1f16d1a77df3c8f3432f0176117561f9c30c066d/package/emulationstation/knulli-emulationstation) |
+| Frontend | [EmulationStation `d74c99a`](https://github.com/eduarbo/batocera-emulationstation/tree/d74c99a) with the [four Scarab packaging patches](https://github.com/eduarbo/knulli-linux/tree/1f16d1a77df3c8f3432f0176117561f9c30c066d/package/emulationstation/knulli-emulationstation) |
 | ARM64 build tools | [Bundle tools `5942f8a`](https://github.com/eduarbo/knulli-console-bundles/tree/5942f8a9681d0cfcb52f4658f56d32b367bdcd69) |
 | Installer and save adapter | [RC43 recipe](https://github.com/eduarbo/canica/tree/v1.0.1-rc43/tools/canica) |
-| Theme, artwork, engine and service | `canica-1.0.1-rc43-rg35xx-h.zip` · SHA-256 `160dba5cc7ca37aa0ac9487dab5bdf809e9b6af6194bba9bcde654f1cfadbc54` |
+| Theme, artwork, engine and service | `canica-1.0.1-rc43-rg35xx-h.zip` · SHA-256 `cb89d6611b8fe60385f860841cd9f1895852245c1c9413aeab8ed9c2f84e3210` |
 
-To compare the installed files over SSH, run the commands below. The manifest covers the frontend and packaged theme files. The last command checks the separately installed save adapter against the RC43 version: new in RC41 (it keeps configgen loaded between launches), renamed while it waits in RC41.1, in RC41.2 treating an exit hotkey's kill as a normal exit, and in RC43 filling the launch screen's bar. If you deliberately kept a custom adapter, its hash will differ.
+To compare the installed files over SSH, run the commands below. The manifest covers the frontend and packaged theme files. The last command checks the separately installed save adapter against the RC43 version: new in RC41 (it keeps configgen loaded between launches), renamed while it waits in RC41.1, in RC41.2 treating an exit hotkey's kill as a normal exit, and in RC43 filling the launch screen's bar and letting `knulli-es-swissknife --emukill` end the games it serves. If you deliberately kept a custom adapter, its hash will differ.
 
 ```sh
 cd /userdata && sha256sum -c system/canica/SHA256SUMS
 sha256sum /userdata/system/configs/emulationstation/resume/emulatorlauncher
-# RC43 adapter: 01f2a8243c159576ae64f04882b8e1c037b39ff9171884a200baf2e125e0db88
+# RC43 adapter: 73554a3fd40de147ba17271fac45eabdfa4cea567b5b932bf8acfebab714492e
 ```
 
 On the reference RG35XX H, all 382 installed RC30 kit and adapter files matched their packaged hashes, including the running frontend. An isolated test on the handheld used a small Game Boy program, restored a chosen slot, preserved a newer in-game save and generated a card from a separate test screenshot. These checks used no owner ROMs or RomM account.
 
 RC30.1 keeps 377 of RC30’s 381 packaged files byte for byte, including the frontend, the launcher and every theme asset. It replaces the notices, the theme guide, the inventory and the checksum the service seals, and adds three license files. On a computer, the public installer placed it on an empty card folder and over RC27.1, RC27.2, RC28, RC29.1 and RC30, and every file matched the new inventory. The service checks passed in a disposable ARM64 Linux environment built from the Scarab image. On the reference RG35XX H, the installer then upgraded RC30 to RC30.1. After a restart the service started Canica, and all 385 installed kit and adapter files matched their packaged hashes, including the running frontend. RC31 reached that handheld through the signed update channel: its updater verified the manifest and ran the installer by itself, and afterwards all 385 files matched again.
 
-The compiled frontend in this kit was built for RC43 from the revision above (it shows the game's own capture while it opens), SHA-256 `83b99d94b279921eab1becf7e3883248b65b8a88993c19970cc95c1581fe03ba`. The [source build guide](../tools/canica/README.md#rebuild-the-theme-and-sealed-archives) includes the verified commands and all three archive digests.
+The compiled frontend in this kit was built for RC43 from the revision above (it shows the game's own capture while it opens), SHA-256 `33d853f88a6cbeeb083bad0f5568aa279adc527bb224e5018069b45c0271008b`. The [source build guide](../tools/canica/README.md#rebuild-the-theme-and-sealed-archives) includes the verified commands and all three archive digests.
 
 ## Update
 

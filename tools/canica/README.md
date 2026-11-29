@@ -54,7 +54,7 @@ src=/userdata/system/canica-kit/resume-emulatorlauncher
 (
   set -eu
   dest=/userdata/system/configs/emulationstation/resume/emulatorlauncher
-  printf '%s  %s\n' 01f2a8243c159576ae64f04882b8e1c037b39ff9171884a200baf2e125e0db88 "$src" | sha256sum -c -
+  printf '%s  %s\n' 73554a3fd40de147ba17271fac45eabdfa4cea567b5b932bf8acfebab714492e "$src" | sha256sum -c -
   mkdir -p "$(dirname "$dest")"
   if [ -e "$dest" ] || [ -L "$dest" ]; then
     cmp -s "$src" "$dest" || { echo 'Existing adapter preserved. Compare the two versions.'; exit 1; }
@@ -84,8 +84,8 @@ The RC43 check reproduced all three archives byte for byte. Repackaging uses the
 
 ```text
 86ac6ae7a95cac02a5b8418790499a57fc516fd46df324f0e87caddbcb504d64  canica-1.0.1-rc43.zip
-160dba5cc7ca37aa0ac9487dab5bdf809e9b6af6194bba9bcde654f1cfadbc54  canica-1.0.1-rc43-rg35xx-h.zip
-149a0411d5d7b40eabd831b726bc8be7442f445cb2fbb5632110a1f7e5c80977  canica-1.0.1-rc43-fuentes.zip
+cb89d6611b8fe60385f860841cd9f1895852245c1c9413aeab8ed9c2f84e3210  canica-1.0.1-rc43-rg35xx-h.zip
+5485026e7ff389abe40bf6a649544522dc690dcef7cb949f34ce03bcfbddc8ea  canica-1.0.1-rc43-fuentes.zip
 ```
 
 ## Build the installer for Tools

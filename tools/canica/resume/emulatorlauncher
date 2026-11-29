@@ -34,16 +34,43 @@ def warm_launch(argv, path=WARM):
         except OSError:
             return None
         conn.settimeout(None)
+        # KNULLI ends a game with «knulli-es-swissknife --emukill», which ends what the newest
+        # emulatorlauncher started: this process's children. The warm launcher's game is not one, so
+        # a stand-in is; when it is ended, the warm launcher ends the game the same way.
+        import select
+        watch, stand_in = os.pipe()
+        try:
+            stand_in_pid = os.posix_spawn("/bin/sleep", ["sleep", "2147483647"], dict(os.environ),
+                                          file_actions=[(os.POSIX_SPAWN_DUP2, stand_in, 3)])
+        except OSError:
+            stand_in_pid = None
+        os.close(stand_in)
         status = b""
-        while len(status) < 4:
-            try:
-                chunk = conn.recv(4 - len(status))
-            except InterruptedError:
-                continue
-            if not chunk:
-                return 1      # the warm launcher went away during the game
-            status += chunk
-        return int.from_bytes(status, "big", signed=True)
+        try:
+            while len(status) < 4:
+                ready = select.select([conn] if watch is None else [conn, watch], [], [])[0]
+                if watch is not None and watch in ready:
+                    os.close(watch)
+                    watch = None
+                    conn.sendall(b"K")
+                    continue
+                try:
+                    chunk = conn.recv(4 - len(status))
+                except InterruptedError:
+                    continue
+                if not chunk:
+                    return 1      # the warm launcher went away during the game
+                status += chunk
+            return int.from_bytes(status, "big", signed=True)
+        finally:
+            if watch is not None:
+                os.close(watch)
+            if stand_in_pid:
+                try:
+                    os.kill(stand_in_pid, 9)
+                    os.waitpid(stand_in_pid, 0)
+                except (ProcessLookupError, ChildProcessError):
+                    pass
     finally:
         conn.close()
 
@@ -371,7 +398,9 @@ class LaunchBar:
     def display(self):
         """(width, height, stride, first row on show) of a 32-bit display, else None."""
         try:
-            mode = re.search(r"(\d+)x(\d+)", (self.info / "modes").read_text())
+            # The current mode; the list of modes starts with the panel's when «mode» is missing
+            current = self.info / "mode"
+            mode = re.search(r"(\d+)x(\d+)", (current if current.exists() else self.info / "modes").read_text())
             width, height = int(mode.group(1)), int(mode.group(2))
             stride = int((self.info / "stride").read_text())
             depth = int((self.info / "bits_per_pixel").read_text())
@@ -895,6 +924,31 @@ def serve(path=WARM, me=None, preload=True, detach=True):
         conn.close()
 
 
+def descendants(root):
+    """The processes root started, and theirs: deepest last."""
+    children = {}
+    try:
+        for name in os.listdir("/proc"):
+            if name.isdigit():
+                try:
+                    with open("/proc/%s/stat" % name) as stat:
+                        parent = int(stat.read().rsplit(")", 1)[1].split()[1])
+                except (OSError, ValueError, IndexError):
+                    continue
+                children.setdefault(parent, []).append(int(name))
+    except FileNotFoundError:                 # no /proc (tests on another system)
+        listing = subprocess.run(["ps", "-axo", "pid=,ppid="], capture_output=True, text=True).stdout
+        for line in listing.splitlines():
+            pid, parent = (int(word) for word in line.split())
+            children.setdefault(parent, []).append(pid)
+    order, queue = [], [root]
+    while queue:
+        for pid in children.get(queue.pop(0), []):
+            order.append(pid)
+            queue.append(pid)
+    return order
+
+
 def supervise(conn, env, cache=None):
     """One launch: take the client's streams, run the launch in a child with them, give back its
     exit code. A client that goes away takes its launch with it. False: another environment."""
@@ -992,13 +1046,23 @@ def supervise(conn, env, cache=None):
                 os.read(wake_r, 64)
             except BlockingIOError:
                 pass
-        if conn in ready and not conn.recv(1):
-            try:
-                os.killpg(child, signal.SIGTERM)
-            except ProcessLookupError:
-                pass
-            os.waitpid(child, 0)
-            return True
+        if conn in ready:
+            word = conn.recv(1)
+            if not word:
+                try:
+                    os.killpg(child, signal.SIGTERM)
+                except ProcessLookupError:
+                    pass
+                os.waitpid(child, 0)
+                return True
+            if word == b"K":
+                # The client's stand-in was ended (emukill): end what the launch started, deepest
+                # first, as emukill does; the launch itself goes on to its gameStop scripts
+                for pid in reversed(descendants(child)):
+                    try:
+                        os.kill(pid, signal.SIGTERM)
+                    except ProcessLookupError:
+                        pass
     code = os.waitstatus_to_exitcode(status)
     conn.sendall((code if code >= 0 else 128 - code).to_bytes(4, "big", signed=True))
     return True
