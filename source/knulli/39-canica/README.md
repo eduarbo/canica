@@ -26,6 +26,8 @@ Canica habla el idioma de la consola (**START → Ajustes del sistema → Idioma
 
 Al encender, la consola muestra el logo de Canica en la variante elegida, con la línea «FORK · KNULLI SCARAB», que se lee igual en inglés y en español. La pantalla de carga repite esa imagen y agrega la barra de progreso. El servicio Canica guarda el logo de KNULLI en `system/canica-boot/knulli.bmp` de la unidad compartida `share`, también el que traiga una actualización de KNULLI, y lo devuelve al apagar Canica en Servicios. Tras cambiar de variante, el logo nuevo aparece desde el segundo arranque.
 
+Canica es el menú en cada encendido, sin cambiar ningún ajuste de KNULLI: tras apagar desde el menú, por batería agotada, con el botón de reinicio o con un apagado forzado. KNULLI empieza a cargar su menú y el servicio Canica lo detiene mientras carga, en cuanto Canica está en su sitio; KNULLI lo vuelve a abrir, ya como Canica. Si la reanudación rápida abre un juego al encender, sigue hasta que lo cierres y después aparece Canica. Si Canica no puede arrancar (un archivo del kit dañado, otra versión de KNULLI) o se borra su servicio, la consola abre el menú de KNULLI.
+
 Al abrir un juego, la pantalla muestra la captura de su ficha a su tamaño real, sin redimensionar, para que sus scanlines y filtros se vean como son. Una captura más grande que la pantalla aparece exactamente a la mitad, o a un tercio si ni así cabe. Si cabe, va enmarcada sobre el nombre del juego y su sistema; si no, ocupa la pantalla y el texto queda sobre una sombra al pie. La barra avanza con cada paso del lanzador hasta que el emulador toma la pantalla.
 
 ## Actualizaciones

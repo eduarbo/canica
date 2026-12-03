@@ -1,5 +1,67 @@
 # Pruebas del motor en Scarab
 
+## RC44 · Canica, el menú en cada encendido, y comprobaciones más cortas
+
+Ejecutable nuevo (parche 0140), servicio y vigilante nuevos; mismo adaptador que RC43.
+
+**Al encender.** KNULLI arranca su menú antes que los servicios de usuario. En el primer `start` tras encender (sin `/var/run/canica/powered-on`), en cuanto Canica está en su sitio, el servicio detiene ese menú con SIGTERM si:
+- todavía carga (su API rechaza conexiones);
+- no hay un juego en marcha (un proceso `emulatorlaunche`);
+- el bucle de KNULLI existe, para que lo vuelva a abrir, ya como Canica.
+
+Con un juego reservado por la reanudación rápida (`global.bootgame.path` con su archivo), el menú lo lanza antes de abrir su ventana. Entonces el servicio espera además a que el menú tenga abierta la pantalla (`/dev/fb0` o `/dev/disp`). Antes de la señal lo vuelve a comprobar todo con el candado tomado. Los inicios posteriores (el reinicio del actualizador, activar Canica en Servicios) sólo piden salir a un menú de fábrica ocioso, como en RC43. El servicio no cambia ningún ajuste de KNULLI: sin él, la consola enciende con el menú de KNULLI.
+
+**Comprobaciones más cortas.** El servicio lee el kit completo sólo cuando cambió algo: guarda una firma del índice y de tamaño, fechas de modificación y de cambio, inodo y dispositivo de cada archivo listado. Una escritura con las fechas repuestas cambia la fecha de cambio del inodo, así que se lee completo. El motor, el lanzador, el vigilante y el manifiesto que se copian a `/var/run/canica` se comprueban en cada arranque contra el índice. El frontend de fábrica se lee completo sólo cuando cambia su identidad (dispositivo, inodo, tamaño y fechas). El logo de arranque se escribe al final del arranque del servicio.
+
+**Motor.** Los nombres de MAME se cargan en un hilo mientras se crean la ventana y las vistas, y se esperan justo antes de leer los juegos. Sin hilo disponible se cargan como antes. La única salida entre el hilo y la espera (si la ventana no se crea) también lo espera. Las cachés que comparte (rutas de recursos, archivos) tienen candado, y los nombres sólo se leen después de esperarlo. Las marcas de arranque van a `/var/run/canica-launch-timing.log` sólo si ese archivo existe.
+
+**Vigilante.** No cuenta el tiempo mientras corre un juego (un proceso `emulatorlaunche`). El menú abre el juego reservado antes de su API, por ejemplo tras `knulli-es-swissknife --restart`.
+
+**Revisión.** Dos revisores independientes, en una ronda.
+- El de dominio dijo «publicar tras corregir».
+- El adversario dijo «no publicar así». La versión revisada preparaba el siguiente encendido al apagar (`system.es.atstartup=0`). Una consola cuyo servicio no llegara a correr (borrado desde un PC, una actualización de KNULLI) encendería sin menú.
+
+Medido en la consola, detener el menú de fábrica mientras carga deja Canica listo al mismo tiempo (23,7 s) que el encendido preparado. Por eso se quitó el encendido preparado entero, y con él varias piezas: el plazo de 30 s, el arranque del menú por el servicio y las dos escrituras de `knulli.conf` por encendido. Se corrigió además:
+- con un juego reservado, la señal sólo después de la ventana del menú, para no perder la reanudación;
+- la comprobación repetida con el candado tomado;
+- los avisos del lector de ajustes, leídos aparte de su valor (este firmware no imprime ninguno al leer una clave);
+- el tiempo de un juego, que el vigilante ya no cuenta;
+- la firma con fecha de cambio y dispositivo;
+- las copias a `/var/run` comprobadas contra el índice;
+- el hilo de MAME con reserva.
+
+Descartados:
+- Que un juego del lanzador precalentado cuente para el vigilante: los juegos que lanza conservan el nombre `emulatorlaunche`.
+- Que el hilo de MAME pueda salir sin esperarse o competir por una caché (véase **Motor**).
+
+Residual: si el menú de fábrica termina de cargar antes de que Canica esté en su sitio, se le pide salir cuando está ocioso y se ve un momento, como en RC43. No ocurrió en la consola: tarda más de 8 s en abrir su ventana, y al servicio le bastan de 3 a 4 s.
+
+**Comprobado fuera de la consola.** `probar-servicio.sh` cubre:
+- al encender, el menú de fábrica detenido mientras carga, con la pantalla abierta o todavía sin ella;
+- con un juego reservado, el menú respetado hasta que abre su ventana; un reservado sin archivo no cuenta;
+- un juego reanudado respetado hasta que termina;
+- los inicios posteriores, que no detienen un menú que carga;
+- el menú de fábrica cuando Canica no puede activarse o su kit está retenido;
+- ningún ajuste de KNULLI cambiado al apagar ni con `knulli-services restart` y `stop`, y ningún menú arrancado por el servicio;
+- el logo de KNULLI devuelto al apagar Canica con `system.services` vacío o ausente, y no con una línea mal formada en los ajustes;
+- la firma ante una escritura con fechas repuestas, un lanzador modificado con firma falsificada y un frontend de fábrica cambiado.
+
+No cubre la comprobación repetida con el candado tomado: no se puede intercalar sin un gancho de prueba en el servicio. El vigilante suma una prueba (21, en un contenedor Linux): un juego de 4 s con plazo de 2 s no cuenta.
+
+**En la consola**, con el servicio final sobre el kit RC43 (su motor), medido desde el kernel:
+- Reinicio limpio:
+  - KNULLI abrió su menú a los 12,2 s.
+  - El servicio colocó Canica a los 15,7 s y detuvo el menú de fábrica antes de que leyera los sistemas (su registro quedó vacío).
+  - El bucle abrió Canica a los 18,1 s, que respondió a los 23,75 s.
+  - Un solo bucle, un solo menú y `knulli.conf` sin `system.es.atstartup`.
+- Reinicio forzado (`reboot -f`, como el botón de reinicio): igual; Canica respondió a los 23,87 s y el registro del menú de fábrica quedó vacío.
+- Una versión intermedia que esperaba siempre a la pantalla tardó 28,9 s. El menú de fábrica abre su ventana unos 8 s después de arrancar (antes carga los nombres de MAME), y para entonces ya leía los sistemas. Eso confirma la señal que se usa con un juego reservado: antes de su ventana, el menú no tiene abierta la pantalla.
+- Con el menú abierto no hay ningún proceso `emulatorlaunche`: el lanzador precalentado corre como `canica-warm`.
+- RC43, en la misma consola, respondió a los 22,8 s y a los 29,0 s en dos encendidos.
+- La reanudación rápida al encender se probó en el contenedor, no en la consola.
+
+La consola quedó con el servicio de RC43 (`26725279…`) y sin `system.es.atstartup`.
+
 ## RC43 · Logo de arranque y pantalla al abrir un juego
 
 Ejecutable nuevo (parches 0137 a 0139) y adaptador nuevo.

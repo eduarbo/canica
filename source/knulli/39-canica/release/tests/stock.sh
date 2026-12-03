@@ -6,7 +6,7 @@ set -euo pipefail
 }
 sc=/sc
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
-unsquashfs -f -q -n -d "$sc" /qa/scarab.squashfs 'lib/*.so*' 'lib/ld-linux*' 'usr/lib/lib*.so*' 'usr/lib/pulseaudio/*.so*' usr/bin/emulationstation 'bin/*' 'sbin/*' 'usr/share/knulli/knulli.version' 'usr/bin/knulli-*settings*' usr/bin/knulli-services 'usr/bin/busybox' usr/bin/coreutils usr/bin/sha256sum usr/bin/flock usr/bin/logger usr/bin/cmp usr/bin/cut usr/bin/tr usr/bin/find usr/bin/sort usr/bin/curl usr/bin/seq usr/bin/timeout usr/bin/awk usr/bin/head usr/bin/readlink usr/bin/dirname usr/bin/basename usr/bin/env usr/bin/killall usr/share/knulli/services 'etc/knulli.conf' usr/bin/python3 usr/bin/python3.12 usr/lib/python3.12 usr/bin/openssl usr/bin/setsid etc/ssl >/tmp/unpack.log 2>&1
+unsquashfs -f -q -n -d "$sc" /qa/scarab.squashfs 'lib/*.so*' 'lib/ld-linux*' 'usr/lib/lib*.so*' 'usr/lib/pulseaudio/*.so*' usr/bin/emulationstation 'bin/*' 'sbin/*' 'usr/share/knulli/knulli.version' 'usr/bin/knulli-*settings*' usr/bin/knulli-services 'usr/bin/busybox' usr/bin/coreutils usr/bin/sha256sum usr/bin/stat usr/bin/flock usr/bin/logger usr/bin/cmp usr/bin/cut usr/bin/tr usr/bin/find usr/bin/sort usr/bin/curl usr/bin/seq usr/bin/timeout usr/bin/awk usr/bin/head usr/bin/readlink usr/bin/dirname usr/bin/basename usr/bin/env usr/bin/killall usr/share/knulli/services 'etc/knulli.conf' usr/bin/python3 usr/bin/python3.12 usr/lib/python3.12 usr/bin/openssl usr/bin/setsid etc/ssl >/tmp/unpack.log 2>&1
 mkdir -p "$sc"/{userdata/system/logs,sys,proc,dev,run,var/run,tmp,etc} "$sc/sys/firmware/devicetree/base"
 touch "$sc/etc/ld.so.conf"
 ldconfig -r "$sc"
@@ -87,7 +87,7 @@ in_sc bash "$svc" start
 test "$sc$target" -ef "$sc/var/run/canica/launcher"
 env LD_BIND_NOW=1 chroot "$sc" "$target" --help >/tmp/candidate-usage
 grep '^Version' /tmp/candidate-usage
-test "$(sha256sum "$sc/var/run/canica/bin/emulationstation" | cut -d' ' -f1)" = 33d853f88a6cbeeb083bad0f5568aa279adc527bb224e5018069b45c0271008b
+test "$(sha256sum "$sc/var/run/canica/bin/emulationstation" | cut -d' ' -f1)" = 52ea88619c82ef607da8fdca3d978357b304dfe0b3beab88eeff4c81bf890b6f
 in_sc knulli-services stop canica
 check_stock
 test "$(loops)" = 1                # stopping Canica leaves the updater, and starts never add a second one

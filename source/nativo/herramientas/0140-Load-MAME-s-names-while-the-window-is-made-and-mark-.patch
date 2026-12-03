@@ -1,0 +1,179 @@
+From 578b422b0e48f381b3c3917cd4fef40b58180700 Mon Sep 17 00:00:00 2001
+From: Eduardo Ruiz <335073+eduarbo@users.noreply.github.com>
+Date: Wed, 2 Dec 2026 20:39:27 -0800
+Subject: [PATCH] Load MAME's names while the window is made, and mark start-up
+
+MameNames::init reads two large XML files on the main thread before the
+systems load. Nothing before reading the games needs them, so they now
+load in a thread started before the metadata, window and views are made,
+and joined right before the systems load. The resource manager exists
+before the thread starts. Without a thread to spare they load in place,
+as before.
+
+Start-up steps are marked in /var/run/canica-launch-timing.log, only
+while that file exists, like the launch marks.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ es-app/src/SystemData.cpp |  5 +++++
+ es-app/src/main.cpp       | 29 ++++++++++++++++++++++++++++-
+ 2 files changed, 33 insertions(+), 1 deletion(-)
+
+diff --git a/es-app/src/SystemData.cpp b/es-app/src/SystemData.cpp
+index 882dca4..3a196c8 100644
+--- a/es-app/src/SystemData.cpp
++++ b/es-app/src/SystemData.cpp
+@@ -1,4 +1,5 @@
+ #include "SystemData.h"
++#include "CanicaTiming.h"
+ 
+ #include "SystemConf.h"
+ #include "utils/FileSystemUtil.h"
+@@ -828,7 +829,9 @@ bool SystemData::loadConfig(Window* window)
+ 	}
+ 
+ 	pugi::xml_document doc;
++	canicaTiming("systems: reading es_systems.cfg");
+ 	pugi::xml_parse_result res = doc.load_file(WINSTRINGW(path).c_str());
++	canicaTiming("systems: es_systems.cfg read");
+ 
+ 	if (!res)
+ 	{
+@@ -937,6 +940,7 @@ bool SystemData::loadConfig(Window* window)
+ 
+ 		delete[] systems;
+ 		delete pThreadPool;
++		canicaTiming("systems: games and collections read");
+ 
+ 		if (window != NULL)
+ 			window->renderSplashScreen(_("Collections"), systemCount == 0 ? 0 : currentSystem / systemCount);
+@@ -951,6 +955,7 @@ bool SystemData::loadConfig(Window* window)
+ 
+ 	if (SystemData::sSystemVector.size() > 0)
+ 	{
++		canicaTiming("systems: grouping systems");
+ 		createGroupedSystems();
+ 
+ 		// Load features before creating collections
+diff --git a/es-app/src/main.cpp b/es-app/src/main.cpp
+index 1759f2e..27d7ef9 100644
+--- a/es-app/src/main.cpp
++++ b/es-app/src/main.cpp
+@@ -48,6 +48,10 @@
+ #include "watchers/WatchersManager.h"
+ #include "HttpReq.h"
+ #include "QuickResume.h"
++#include "CanicaTiming.h"
++#include "resources/ResourceManager.h"
++#include <thread>
++#include <system_error>
+ #include "BindingManager.h"
+ #include "FileData.h"
+ 
+@@ -531,6 +535,7 @@ int main(int argc, char* argv[])
+ 
+ 	//start the logger
+ 	Log::init();	
++	canicaTiming("start: log ready");
+ 
+ 	LOG(LogInfo) << "EmulationStation - v" << PROGRAM_VERSION_STRING << ", built " << PROGRAM_BUILT_STRING;
+ 
+@@ -548,6 +553,7 @@ int main(int argc, char* argv[])
+ #endif
+ 
+ 	Scripting::fireEvent("start");
++	canicaTiming("start: start event done");
+ 
+ #if KNULLI && !WIN32
+ 	// Canica: the save adapter's warm launcher loads configgen now, so even the first game skips it.
+@@ -565,10 +571,19 @@ int main(int argc, char* argv[])
+ 	}
+ #endif
+ 
++	// Canica: MAME's names load while the window and views are made (reading the games needs them,
++	// nothing before does). The resource manager they read through exists before the thread starts.
++	// Without a thread to spare they load here, as before.
++	ResourceManager::getInstance();
++	std::thread mameNames;
++	try { mameNames = std::thread([] { MameNames::init(); }); }
++	catch (const std::system_error&) { MameNames::init(); }
++
+ 	// metadata init
+ 	HttpReq::resetCookies();
+ 	Genres::init();
+ 	MetaDataList::initMetadata();
++	canicaTiming("start: metadata ready");
+ 
+ 	Window window;
+ 	SystemScreenSaver screensaver(&window);
+@@ -577,11 +592,14 @@ int main(int argc, char* argv[])
+ 	VideoVlcComponent::init();
+ 
+ 	window.pushGui(ViewController::get());
++	canicaTiming("start: views and collections created");
+ 	if(!window.init(true, false))
+ 	{
+ 		LOG(LogError) << "Window failed to initialize!";
++		if (mameNames.joinable()) mameNames.join();
+ 		return 1;
+ 	}
++	canicaTiming("start: window ready");
+ 
+ 	PowerSaver::init();
+ 
+@@ -599,8 +617,10 @@ int main(int argc, char* argv[])
+ 
+ 		window.renderSplashScreen(progressText);
+ 	}
++	canicaTiming("start: splash shown");
+ 
+-	MameNames::init();
++	if (mameNames.joinable()) mameNames.join();
++	canicaTiming("start: mame names ready");
+ 
+ 
+ 	const char* errorMsg = NULL;
+@@ -618,6 +638,7 @@ int main(int argc, char* argv[])
+ 		window.pushGui(new GuiMsgBox(&window, errorMsg, _("QUIT"), [] { Utils::Platform::quitES(); }));
+ 	}
+ 
++	canicaTiming("start: systems loaded");
+ 	SystemConf* systemConf = SystemConf::getInstance();
+ 
+ #ifdef _ENABLE_KODI_
+@@ -640,26 +661,32 @@ int main(int argc, char* argv[])
+ 		TextureData::PdfHandler = ApiSystem::getInstance();
+ 
+ 	ApiSystem::getInstance()->getIpAdress();
++	canicaTiming("start: address read");
+ 
+ 	// preload what we can right away instead of waiting for the user to select it
+ 	// this makes for no delays when accessing content, but a longer startup time
+ 	ViewController::get()->preload();
++	canicaTiming("start: views preloaded");
+ 
+ 	// Initialize input
+ 	InputConfig::AssignActionButtons();
+ 	InputManager::getInstance()->init();
+ 	SDL_StopTextInput();
++	canicaTiming("start: input ready");
+ 
+ 	NetworkThread* nthread = new NetworkThread(&window);
+ 	HttpServerThread httpServer(&window);
++	canicaTiming("start: web api started");
+ 
+ 	// tts
+ 	TextToSpeech::getInstance()->enable(Settings::getInstance()->getBool("TTS"), false);
+ 	
+ 	if (errorMsg == NULL)
+ 		ViewController::get()->goToStart(true);
++	canicaTiming("start: start view ready");
+ 
+ 	window.closeSplashScreen();
++	Window::sCanicaFirstFrame = true;     // the menu's first frame is marked too
+ 
+ 	// Create a flag in  temporary directory to signal READY state
+ 	ApiSystem::getInstance()->setReadyFlag();
+-- 
+2.55.0
+

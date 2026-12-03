@@ -40,6 +40,17 @@ notify_when_up() {
 	) > /dev/null 2>&1 &
 }
 
+# A game is running: KNULLI's launcher (comm «emulatorlaunche») is up, as for the boot game that ES
+# starts before its web API (quick resume at power-on)
+game_running() {
+	local comm file
+	for file in /proc/[0-9]*/comm; do
+		read -r comm < "$file" 2>/dev/null || continue
+		[ "$comm" = emulatorlaunche ] && return 0
+	done
+	return 1
+}
+
 run_stock() {
 	[ -x "$STOCK" ] && exec "$STOCK" "$@"
 	log "stock binary missing at $STOCK"
@@ -70,7 +81,7 @@ pid=$!
 trap 'kill -TERM $pid 2>/dev/null' TERM INT HUP
 
 # Start watchdog: the web API comes up once ES has loaded its systems and gamelists.
-# Time while ES is stopped (battery saver) does not count.
+# Time while ES is stopped (battery saver) or a game runs does not count.
 (
 	waited=0
 	while [ "$waited" -lt "$START_TIMEOUT" ]; do
@@ -80,7 +91,7 @@ trap 'kill -TERM $pid 2>/dev/null' TERM INT HUP
 			[ "$(cat "$STATE/ok-version" 2>/dev/null)" = "$version" ] || echo "$version" > "$STATE/ok-version"
 			exit 0
 		fi
-		[ "$(cut -d ' ' -f 3 "/proc/$pid/stat" 2>/dev/null)" = T ] || waited=$((waited + 1))
+		[ "$(cut -d ' ' -f 3 "/proc/$pid/stat" 2>/dev/null)" = T ] || game_running || waited=$((waited + 1))
 		sleep 1
 	done
 	log "patched ES did not answer within ${START_TIMEOUT}s; stopping it"
