@@ -18,7 +18,7 @@ from strings import SPANISH, add_text_variables, word
 from layout import (ART, CAT, COL, FONT, HERE, HOME, KIT, LOOK, MONO_FONT, RED, element, option, prop,
                     system_data, systems, variables, view)
 
-VERSION="1.0.0"
+VERSION="1.0.1"
 KIT["label"]=VERSION.rsplit("-",1)[-1].upper()
 # The theme and its art are CC BY-SA 4.0; the project's own code is MIT.
 LICENSES=("CC-BY-SA-4.0.txt","MIT.txt")
@@ -221,6 +221,8 @@ def build(dest):
         shutil.copyfile(HERE/"fonts"/asset,fonts/asset)
     # Console logos from Art Book Next (CC BY-NC-SA 2.0), with their credit; see logos/README.md.
     shutil.copytree(HERE/"logos", dest/"art/logos")
+    # Console pictures from Szymon Kulak's icons on NSO Menu Interpreted (CC BY-NC-SA 2.0); see hardware/README.md.
+    shutil.copytree(HERE/"hardware", dest/"art/hardware")
     licenses=dest/"licencias"
     licenses.mkdir()
     for name in LICENSES:

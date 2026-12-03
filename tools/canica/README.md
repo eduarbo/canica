@@ -1,13 +1,13 @@
 # Build the Canica frontend
 
-[Install Canica 1.0.0](../../docs/canica-rg35xx-h.md) · [Watch it on the handheld](../../docs/canica-en-accion.md)
+[Install Canica 1.0.1](../../docs/canica-rg35xx-h.md) · [Watch it on the handheld](../../docs/canica-en-accion.md)
 
 Use Git, Python 3, Bash and Docker with Linux ARM64 support. Start in an empty directory containing the original RG35XX H Scarab image. The commands check its digest, build the pinned frontend with the four firmware patches and assemble the manual installation kit. [Download the May 11 image](https://github.com/knulli-cfw/knulli-linux/releases/download/20260511/knulli-h700-rg35xx-h-scarab-20260511.img.gz)
 
 ```bash
 (
 set -eu
-git clone -q --depth 1 --branch v1.0.0 https://github.com/eduarbo/canica.git canica
+git clone -q --depth 1 --branch v1.0.1 https://github.com/eduarbo/canica.git canica
 git clone -q --single-branch --branch main https://github.com/eduarbo/batocera-emulationstation.git frontend
 git -C frontend checkout -q --detach 578b422b0e48f381b3c3917cd4fef40b58180700
 scarab_patches=1f16d1a77df3c8f3432f0176117561f9c30c066d
@@ -39,7 +39,7 @@ bash canica/tools/canica/prepare-kit.sh tools bin/emulationstation canica-kit
 )
 ```
 
-The resulting frontend is `canica-kit/payload/emulationstation`, built from the same revision and patches as the one in the 1.0.0 kit, and the save adapter is `canica-kit/resume-emulatorlauncher`. The build writes a manifest. The same four patches are applied by Buildroot for the full H700 firmware. The compiler embeds a build timestamp, so your binary will not match the sealed one byte for byte; the kit’s binary is identified in the [1.0.0 inventory](../../docs/canica-rg35xx-h.md#reproduce-this-build).
+The resulting frontend is `canica-kit/payload/emulationstation`, built from the same revision and patches as the one in the 1.0.1 kit, and the save adapter is `canica-kit/resume-emulatorlauncher`. The build writes a manifest. The same four patches are applied by Buildroot for the full H700 firmware. The compiler embeds a build timestamp, so your binary will not match the sealed one byte for byte; the kit’s binary is identified in the [1.0.1 inventory](../../docs/canica-rg35xx-h.md#reproduce-this-build).
 
 ## Install or remove a manual build
 
@@ -68,22 +68,22 @@ To restore the previous frontend, select your previous theme, run `cd /userdata/
 
 ## Rebuild the theme and sealed archives
 
-The 1.0.0 source archive from the [release](https://github.com/eduarbo/canica/releases/latest) reproduces the theme without a game library. The qualifying build used ImageMagick 7.1.2-29 and librsvg 2.62.3. Extract `canica-1.0.0-fuentes.zip` into a new directory. Run these commands from that directory with Python 3.9 or newer. Set `kit` to your original, checksum-verified handheld ZIP.
+The 1.0.1 source archive from the [release](https://github.com/eduarbo/canica/releases/latest) reproduces the theme without a game library. The qualifying build used ImageMagick 7.1.2-29 and librsvg 2.62.3. Extract `canica-1.0.1-fuentes.zip` into a new directory. Run these commands from that directory with Python 3.9 or newer. Set `kit` to your original, checksum-verified handheld ZIP.
 
 ```sh
-kit=/path/to/canica-1.0.0-rg35xx-h.zip
+kit=/path/to/canica-1.0.1-rg35xx-h.zip
 python3 -B knulli/39-canica/build.py output
-python3 -B knulli/39-canica/validate.py output/canica-1.0.0.zip
+python3 -B knulli/39-canica/validate.py output/canica-1.0.1.zip
 unzip -p "$kit" share/system/canica/bin/emulationstation > nativo/emulationstation
-python3 -B knulli/39-canica/release.py nativo output/canica-1.0.0.zip dist
+python3 -B knulli/39-canica/release.py nativo output/canica-1.0.1.zip dist
 ```
 
-The 1.0.0 check reproduced all three archives byte for byte. Repackaging uses the qualified ARM64 executable from the kit because the native compiler embeds a build timestamp. Expected SHA-256 values:
+The 1.0.1 check reproduced all three archives byte for byte. Repackaging uses the qualified ARM64 executable from the kit because the native compiler embeds a build timestamp. Expected SHA-256 values:
 
 ```text
-d29fc7e39b0110e972dbba013df4e6d59e8265394f49cef6d015dc7c329d1d4a  canica-1.0.0.zip
-b060e3ebf77be64902dda9d7b6afa2f89c2c20610919bb16e0f8a2421e4d61ec  canica-1.0.0-rg35xx-h.zip
-fb75dfdb894f47a2ee59ae89f38265d699688a1810819ab96134703d473cd1ff  canica-1.0.0-fuentes.zip
+3ae1257ea6bf2f5bd1c89d8983a495b459fdeebf69cd44d829c24bcc39cb6fe3  canica-1.0.1.zip
+16a26b798a8dc9f4660671079470fcc00bdf76bfe67e59b179b5bb83ca4ebc70  canica-1.0.1-rg35xx-h.zip
+0ca78c689a88288a2d99738c4a4977a7cba6a47fb7ee391d4526882aaa6869df  canica-1.0.1-fuentes.zip
 ```
 
 ## Build the installer for Tools
@@ -94,6 +94,6 @@ From this repository:
 python3 -B tools/canica/installer/build.py 'Instalar Canica.sh'
 ```
 
-This constructs the lightweight installer with its save adapter. To embed a privately supplied kit, add `--kit /path/to/canica-1.0.0-rg35xx-h.zip`. The packager recognizes every published kit, from RC27.1 to 1.0.0, by SHA-256. For a new kit, `python3 -B tools/canica/installer/admit.py NEW_KIT.zip PREVIOUS_KIT.zip` records which files it replaces; the installer follows that record back through every earlier kit, so any earlier Canica upgrades directly.
+This constructs the lightweight installer with its save adapter. To embed a privately supplied kit, add `--kit /path/to/canica-1.0.1-rg35xx-h.zip`. The packager recognizes every published kit, from RC27.1 to 1.0.1, by SHA-256. For a new kit, `python3 -B tools/canica/installer/admit.py NEW_KIT.zip PREVIOUS_KIT.zip` records which files it replaces; the installer follows that record back through every earlier kit, so any earlier Canica upgrades directly.
 
 The installer checks the device model, firmware and original executable, stages files on the data partition, verifies them and enables Canica for the next boot. Running the installer again recovers an interrupted transaction. ROMs, saves and theme preferences stay in place. Physical testing used the reference RG35XX H card, upgraded release by release, and a card freshly flashed with the Scarab image, installed from Tools after its first boot.

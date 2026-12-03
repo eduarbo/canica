@@ -368,7 +368,7 @@ def system_cards(v):
     # Without a local card, compose the same layout from separate artwork for both palettes.
     has_logo=logo_exists("{system:theme}")
     prop(tile_img("cardWash",LOOK+"card-wash.png",5),"visible","${cardWash}")
-    hardware='firstfile("'+PERSONAL+'hardware/" + {system:theme} + ".png", "")'
+    hardware='firstfile("'+PERSONAL+'hardware/" + {system:theme} + ".png", "'+ART+'hardware/" + {system:theme} + ".png", "")'
     element(tpl,"image","consoleHardware",{"pos":".965 .963","origin":"1 1","maxSize":".49 .49",
             "path":hardware,"linearSmooth":"true","visible":plain,"zIndex":8})
     element(tpl,"image","wordmark",{"pos":".055 .046","origin":"0 0","maxSize":".89 .17",

@@ -69,8 +69,9 @@ def license_headers(files):
 
 def theme_sources():
     paths = [HERE / f for f in ("build.py", "switcher.py", "card_screens.py", "Preparar fondos de Canica.sh", "release.py", "validate.py", "layout.py", "games.py", "artwork.py",
-             "utility_art.py", "theme_options.py", "strings.py", "logo_words.py", "check-word-completion.cpp", "check-time-centering.py", "README.md", "palettes.json")]
+             "utility_art.py", "theme_options.py", "strings.py", "logo_words.py", "hardware.py", "check-word-completion.cpp", "check-time-centering.py", "README.md", "palettes.json")]
     paths += list((HERE / "controls").glob("*/*.png")) + list((HERE / "fonts").glob("*")) + [HERE / "licencias" / n for n in OWN_LICENSES] + sorted(p for p in (HERE / "logos").rglob("*") if p.is_file())
+    paths += sorted(p for p in (HERE / "hardware").iterdir() if p.is_file())
     paths += [p for p in PUBLIC.iterdir() if p.is_file()]
     paths += sorted((PUBLIC / "keys").glob("*.pub"))
     paths += sorted(p for p in (PUBLIC / "tests").iterdir() if p.suffix in {".py", ".sh"})

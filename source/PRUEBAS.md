@@ -1,5 +1,9 @@
 # Pruebas del motor en Scarab
 
+## 1.0.1 · Imágenes de consola
+
+Mismo motor (`52ea8861…`), vigilante, actualizador y adaptador que 1.0.0; el servicio sólo cambia el resumen del inventario que sella. El tema trae imágenes de consola para 32 sistemas en `art/hardware`, abajo a la derecha de cada tarjeta de consola, como en la consola de referencia: dibujos de NSO Menu Interpreted (CC BY-NC-SA 2.0), casi todos recortados por `hardware.py` de los iconos de Szymon Kulak (crédito y aviso MIT en `art/hardware/README.md`). Dreamcast sale del dibujo de NSO y Cave Story no lleva imagen, porque los de Kulak no proceden de ese tema. Una imagen propia en `/userdata/decorations/canica/hardware/` sigue teniendo preferencia.
+
 ## 1.0.0 · Primera versión pública
 
 Mismo motor (`52ea8861…`), servicio, vigilante, actualizador y adaptador que RC44. Cambian el número de versión, que se ve en Inicio, en START → Canica y en los avisos de actualización («Canica 1.0.0»), y las guías. Los actualizadores desde RC36 aceptan esa etiqueta: comparan la serie del canal, no el nombre. La prueba en Linux ARM64 ya no supone que la etiqueta empieza por «RC»: compara la del kit instalado.

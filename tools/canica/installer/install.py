@@ -25,6 +25,7 @@ ROOT = Path('/userdata')
 LOCK = '/var/run/canica-installer.lock'
 CONF = '/userdata/system/knulli.conf'
 PACKAGES = {
+    'canica-1.0.1-rg35xx-h.zip': '16a26b798a8dc9f4660671079470fcc00bdf76bfe67e59b179b5bb83ca4ebc70',
     'canica-1.0.0-rg35xx-h.zip': 'b060e3ebf77be64902dda9d7b6afa2f89c2c20610919bb16e0f8a2421e4d61ec',
     'canica-1.0.1-rc44-rg35xx-h.zip': 'c2ecc6e72850f3dbc4c1fefd838be43e17e9ef20415dfabd63eb42ff6898dd5f',
     'canica-1.0.1-rc43-rg35xx-h.zip': 'cb89d6611b8fe60385f860841cd9f1895852245c1c9413aeab8ed9c2f84e3210',
@@ -55,6 +56,31 @@ PACKAGES = {
 # Each destination digest is paired with the versions it replaced; replaceable() follows
 # those versions' own entries, so a release only lists the kits it was admitted against.
 PREVIOUS = {
+    # Canica 1.0.1 brings the console pictures.
+    ('system/canica/SHA256SUMS',
+     'f3ad04943225b77032f0432f26122336538b32692f47152bb706dd3adc942d8a'): {
+        '8e580defe1c2fb808a06918e831089b61efb73603e3618c7387939609f17b835',
+    },
+    ('system/canica/avisos/Canica.md',
+     'c2ea799c698683b7246d076bc6d69b4ccf083c1276c85d3ab52fe96f139dcc7f'): {
+        '19d5975f0e67d2dfff8b1b2c682faf618850bff1c16c6537ad4e555db23e2525',
+    },
+    ('system/canica/release',
+     '6e3af5ed62973e8487dcc56606f4e371ee58a8d2ceccf60681cab2703b26fbbd'): {
+        'e5b519876491e74d1fd09ecbf7e17563c5dd0602bb25ebc5190974f15bfd2dab',
+    },
+    ('system/services/canica',
+     '100b7bdbcf7c2141ba3f779da9012f007a9db59869c27ac1837bee00b3c93398'): {
+        '06687c7c59927a9f622d9b87c426e7544030e74fafb2789bd516ec8962f0d972',
+    },
+    ('themes/es-theme-canica/README.md',
+     '914f753527866b6d90c44b93931a78900ee33a6827cc7bf5a7483422350c8aff'): {
+        'e8b0136a04b9c335091846d70154d6f70ba49bed3e82e920181cf67a1da55baa',
+    },
+    ('themes/es-theme-canica/theme.xml',
+     '2a269da6bb130151a34831f7958ef13fe17d57cc65a95a1c414b649f49d32fd6'): {
+        '8d855f13bf622c95b1a0821d5a76ebb0177703eb0a89534bd56eea7837878518',
+    },
     # Canica 1.0.0, the first public version.
     ('system/canica/SHA256SUMS',
      '8e580defe1c2fb808a06918e831089b61efb73603e3618c7387939609f17b835'): {
