@@ -68,7 +68,7 @@ To restore the previous frontend, select your previous theme, run `cd /userdata/
 
 ## Rebuild the theme and sealed archives
 
-The 1.0.1 source archive from the [release](https://github.com/eduarbo/canica/releases/latest) reproduces the theme without a game library. The qualifying build used ImageMagick 7.1.2-29 and librsvg 2.62.3. Extract `canica-1.0.1-fuentes.zip` into a new directory. Run these commands from that directory with Python 3.9 or newer. Set `kit` to your original, checksum-verified handheld ZIP.
+The 1.0.1 source archive from the [release](https://github.com/eduarbo/canica/releases/latest) reproduces the theme without a game library. The digests below come from ImageMagick 7.1.2-29 and librsvg 2.62.3. Extract `canica-1.0.1-fuentes.zip` into a new directory. Run these commands from that directory with Python 3.9 or newer. Set `kit` to your original, checksum-verified handheld ZIP.
 
 ```sh
 kit=/path/to/canica-1.0.1-rg35xx-h.zip
@@ -78,7 +78,7 @@ unzip -p "$kit" share/system/canica/bin/emulationstation > nativo/emulationstati
 python3 -B knulli/39-canica/release.py nativo output/canica-1.0.1.zip dist
 ```
 
-The 1.0.1 check reproduced all three archives byte for byte. Repackaging uses the qualified ARM64 executable from the kit because the native compiler embeds a build timestamp. Expected SHA-256 values:
+Repackaging uses the ARM64 executable from the kit because the compiler embeds a build timestamp. Expected SHA-256 values:
 
 ```text
 3ae1257ea6bf2f5bd1c89d8983a495b459fdeebf69cd44d829c24bcc39cb6fe3  canica-1.0.1.zip
@@ -96,4 +96,4 @@ python3 -B tools/canica/installer/build.py 'Instalar Canica.sh'
 
 This constructs the lightweight installer with its save adapter. To embed a privately supplied kit, add `--kit /path/to/canica-1.0.1-rg35xx-h.zip`. The packager recognizes every published kit, from RC27.1 to 1.0.1, by SHA-256. For a new kit, `python3 -B tools/canica/installer/admit.py NEW_KIT.zip PREVIOUS_KIT.zip` records which files it replaces; the installer follows that record back through every earlier kit, so any earlier Canica upgrades directly.
 
-The installer checks the device model, firmware and original executable, stages files on the data partition, verifies them and enables Canica for the next boot. Running the installer again recovers an interrupted transaction. ROMs, saves and theme preferences stay in place. Physical testing used the reference RG35XX H card, upgraded release by release, and a card freshly flashed with the Scarab image, installed from Tools after its first boot.
+The installer checks the device model, firmware and original executable, stages files on the data partition, verifies them and enables Canica for the next boot. Running the installer again recovers an interrupted transaction. ROMs, saves and theme preferences stay in place.
