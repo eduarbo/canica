@@ -6,7 +6,7 @@ Browse by console, watch a game inside its card, and pick up from a save you rec
 
 The selected card plays the Neo Geo run-and-gun in the library.
 
-[Install Canica 1.0.1](docs/canica-rg35xx-h.md) · [Watch all the demos](docs/canica-en-accion.md) · [Bring your own ROMs](docs/canica-rg35xx-h.md#bring-your-own-roms) · [My RomM and TV setup](docs/canica-rg35xx-h.md#from-the-handheld-to-a-tv-with-romm)
+[Install Canica 1.0.1](docs/canica-rg35xx-h.md) · [Watch all the demos](docs/canica-en-accion.md) · [Compare with stock KNULLI](docs/canica-vs-knulli.md) · [Bring your own ROMs](docs/canica-rg35xx-h.md#bring-your-own-roms) · [My RomM and TV setup](docs/canica-rg35xx-h.md#from-the-handheld-to-a-tv-with-romm)
 
 ## From Game Boy Advance to the arcade
 
