@@ -72,7 +72,8 @@ def theme_sources():
              "utility_art.py", "theme_options.py", "strings.py", "logo_words.py", "hardware.py", "check-word-completion.cpp", "check-time-centering.py", "README.md", "palettes.json")]
     paths += list((HERE / "controls").glob("*/*.png")) + list((HERE / "fonts").glob("*")) + [HERE / "licencias" / n for n in OWN_LICENSES] + sorted(p for p in (HERE / "logos").rglob("*") if p.is_file())
     paths += sorted(p for p in (HERE / "hardware").iterdir() if p.is_file())
-    paths += [p for p in PUBLIC.iterdir() if p.is_file()]
+    # The test log (PRUEBAS.md) stays with the generator.
+    paths += [p for p in PUBLIC.iterdir() if p.is_file() and p.name != "PRUEBAS.md"]
     paths += sorted((PUBLIC / "keys").glob("*.pub"))
     paths += sorted(p for p in (PUBLIC / "tests").iterdir() if p.suffix in {".py", ".sh"})
     paths += [WATCHDOG, RED / "parts/menu.xml", *sorted((RED / "fonts").glob("Roboto-*.ttf")), RED / "fonts/OFL.txt"]
@@ -203,7 +204,6 @@ def package(native, theme, output, keys=PUBLIC / "keys"):
     payload["share/system/services/canica"] = service.replace("@INVENTORY_SHA256@", sha(inventory)).encode()
     payload["LEEME.md"] = payload["share/themes/" + FOLDER + "/README.md"]
     payload["AVISOS.md"] = (PUBLIC / "AVISOS.md").read_bytes()
-    payload["PRUEBAS.md"] = (PUBLIC / "PRUEBAS.md").read_bytes()
     sources = theme_sources()
     sources.update({"nativo/fuente/" + name: data for name, data in source.items()})
     for name in ("build-es.sh", "fat_extract.py", "es-sdl-knulli.h"):
@@ -213,7 +213,6 @@ def package(native, theme, output, keys=PUBLIC / "keys"):
         sources["nativo/herramientas/" + patch.name] = patch.read_bytes()
     sources["LEEME.md"] = (PUBLIC / "FUENTES.md").read_bytes()
     sources["AVISOS.md"] = payload["AVISOS.md"]
-    sources["PRUEBAS.md"] = (PUBLIC / "PRUEBAS.md").read_bytes()
     with tempfile.TemporaryDirectory(dir=output) as temp:
         scratch = Path(temp)
         sums = []

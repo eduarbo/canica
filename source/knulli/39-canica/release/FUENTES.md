@@ -31,7 +31,7 @@ git -C "$tmp_src" add locale
 DOCKER_DEFAULT_PLATFORM=linux/arm64 bash nativo/herramientas/build-es.sh /ruta/knulli-h700-rg35xx-h-scarab-20260511.img.gz "$tmp_src" "$PWD/salida/bin"
 ```
 
-El binario incorpora la hora de compilación. La comparación del ZIP del tema se puede hacer byte a byte con las mismas versiones de las herramientas. Las pruebas del frontend y del servicio se documentan en `PRUEBAS.md`.
+El binario incorpora la hora de compilación. La comparación del ZIP del tema se puede hacer byte a byte con las mismas versiones de las herramientas.
 
 ## Reempaquetar el kit
 
