@@ -2,9 +2,11 @@
 
 usage: admit.py NEW_KIT.zip [EARLIER_KIT.zip ...] [--note TEXT] [--installer install.py]
 
-Run once per release, with every published kit as an earlier one. It adds the new ZIP to
-PACKAGES and, for each file that differs from an earlier kit, the earlier digest to PREVIOUS.
-Entries already present are left alone, so running it again changes nothing.
+Run once per release with the previous published kit as the earlier one; more earlier kits are
+fine. It adds the new ZIP to PACKAGES and, for each file that differs from an earlier kit, the
+earlier digest to PREVIOUS. The installer follows each earlier version's own entries, so the new
+kit also replaces untouched files from every kit before those. Versions already reachable that
+way are left alone, so running it again changes nothing.
 """
 import argparse
 import hashlib
@@ -31,7 +33,7 @@ def admit(installer, new, earlier, note):
     fresh, added, count = digests(new), [], 0
     for path, digest in sorted(fresh.items()):
         before = {old[path] for old in map(digests, earlier) if path in old} - {digest}
-        before -= known['PREVIOUS'].get((path, digest), set())
+        before -= known['replaceable'](path, digest)
         if not before:
             continue
         count += len(before)

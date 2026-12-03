@@ -113,6 +113,20 @@ class InstallerTest(unittest.TestCase):
         self.assertFalse(self.adapter.exists())
         self.assertEqual(self.console.services(), ['samba'])
 
+    def test_upgrade_replaces_a_file_from_any_earlier_kit(self):
+        name, d = str(self.theme.relative_to(self.root)), MODULE['digest']
+        # This kit was admitted against the previous one only; that one replaced the first.
+        earlier = {(name, d(b'<theme/>')): {d(b'previous release')},
+                   (name, d(b'previous release')): {d(b'first release')}}
+        self.theme.parent.mkdir(parents=True)
+        with patch.dict(namespace, {'PREVIOUS': earlier}):
+            self.theme.write_bytes(b'edited')
+            with self.assertRaisesRegex(ValueError, 'archivo modificado'):
+                self.launch()
+            self.theme.write_bytes(b'first release')
+            self.launch()
+        self.assertEqual(self.theme.read_bytes(), b'<theme/>')
+
     def test_reject_incomplete_zip(self):
         self.kit.write_bytes(b'incomplete')
         with self.assertRaisesRegex(ValueError, 'ZIP'):

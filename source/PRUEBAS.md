@@ -1,5 +1,9 @@
 # Pruebas del motor en Scarab
 
+## 1.0.0 · Primera versión pública
+
+Mismo motor (`52ea8861…`), servicio, vigilante, actualizador y adaptador que RC44. Cambian el número de versión, que se ve en Inicio, en START → Canica y en los avisos de actualización («Canica 1.0.0»), y las guías. Los actualizadores desde RC36 aceptan esa etiqueta: comparan la serie del canal, no el nombre. La prueba en Linux ARM64 ya no supone que la etiqueta empieza por «RC»: compara la del kit instalado.
+
 ## RC44 · Canica, el menú en cada encendido, y comprobaciones más cortas
 
 Ejecutable nuevo (parche 0140), servicio y vigilante nuevos; mismo adaptador que RC43.

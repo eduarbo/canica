@@ -42,7 +42,7 @@ for f in glob.glob("/proc/[0-9]*/cmdline"):
         continue
     n += args[-3:-1] == [("/userdata/system/canica/%s.py" % sys.argv[1]).encode(), b"loop"]
 print(n)' "${1:-updater}"; }
-in_sc python3 -I "$updater" selftest | grep '^selftest ok: kit RC'
+in_sc python3 -I "$updater" selftest | grep -F "selftest ok: kit $(sed -n 's/^LABEL=//p' /sc/userdata/system/canica/release),"
 in_sc python3 -I "$updater" status | grep '"mode": "off"'
 in_sc python3 -I /userdata/system/canica/guard.py selftest | grep '^selftest ok: gamepad not found, battery None'
 test "$(loops)" = 0

@@ -1,29 +1,27 @@
 # Build the Canica frontend
 
-[Install the RC44 kit](../../docs/canica-rg35xx-h.md) · [Watch it on the handheld](../../docs/canica-en-accion.md)
+[Install Canica 1.0.0](../../docs/canica-rg35xx-h.md) · [Watch it on the handheld](../../docs/canica-en-accion.md)
 
 Use Git, Python 3, Bash and Docker with Linux ARM64 support. Start in an empty directory containing the original RG35XX H Scarab image. The commands check its digest, build the pinned frontend with the four firmware patches and assemble the manual installation kit. [Download the May 11 image](https://github.com/knulli-cfw/knulli-linux/releases/download/20260511/knulli-h700-rg35xx-h-scarab-20260511.img.gz)
 
 ```bash
 (
 set -eu
+git clone -q --depth 1 --branch v1.0.0 https://github.com/eduarbo/canica.git canica
+git clone -q --single-branch --branch main https://github.com/eduarbo/batocera-emulationstation.git frontend
+git -C frontend checkout -q --detach 578b422b0e48f381b3c3917cd4fef40b58180700
+scarab_patches=1f16d1a77df3c8f3432f0176117561f9c30c066d
 git init -q firmware
 git -C firmware remote add origin https://github.com/eduarbo/knulli-linux.git
-git -C firmware sparse-checkout set tools/canica package/emulationstation/knulli-emulationstation
-git -C firmware fetch --depth 1 --filter=blob:none origin 290505da065d33340045512c855abd1095e40f38
-git -C firmware checkout -q --detach FETCH_HEAD
-git clone --single-branch --branch main https://github.com/eduarbo/batocera-emulationstation.git frontend
-git -C frontend checkout --detach 4f18ea3875435100768925da15e0813800371f86
-scarab_patches=1f16d1a77df3c8f3432f0176117561f9c30c066d
-git -C firmware fetch --depth 1 origin "$scarab_patches"
+git -C firmware fetch -q --depth 1 origin "$scarab_patches"
 mkdir patches
 git -C firmware archive "$scarab_patches:package/emulationstation/knulli-emulationstation" | tar -x -C patches
 for patch in "$PWD"/patches/*.patch; do
     git -C frontend apply "$patch"
 done
 git -C frontend submodule update --init --recursive
-git clone https://github.com/eduarbo/knulli-console-bundles.git tools
-git -C tools checkout --detach 5942f8a9681d0cfcb52f4658f56d32b367bdcd69
+git clone -q https://github.com/eduarbo/knulli-console-bundles.git tools
+git -C tools checkout -q --detach 5942f8a9681d0cfcb52f4658f56d32b367bdcd69
 image="$PWD/knulli-h700-rg35xx-h-scarab-20260511.img.gz"
 python3 - "$image" <<'PY'
 import hashlib, sys
@@ -37,11 +35,11 @@ PY
 unit=tools/units/07-es-api-events/install
 mkdir bin
 DOCKER_DEFAULT_PLATFORM=linux/arm64 bash "$unit/build/build-es.sh" "$image" "$PWD/frontend" "$PWD/bin"
-bash firmware/tools/canica/prepare-kit.sh tools bin/emulationstation canica-kit
+bash canica/tools/canica/prepare-kit.sh tools bin/emulationstation canica-kit
 )
 ```
 
-The resulting frontend is `canica-kit/payload/emulationstation`. The build writes a manifest. The same four patches are applied by Buildroot for the full H700 firmware. The handheld kit uses a separate, sealed binary identified in the [RC44 inventory](../../docs/canica-rg35xx-h.md#reproduce-this-build).
+The resulting frontend is `canica-kit/payload/emulationstation`, built from the same revision and patches as the one in the 1.0.0 kit, and the save adapter is `canica-kit/resume-emulatorlauncher`. The build writes a manifest. The same four patches are applied by Buildroot for the full H700 firmware. The compiler embeds a build timestamp, so your binary will not match the sealed one byte for byte; the kit’s binary is identified in the [1.0.0 inventory](../../docs/canica-rg35xx-h.md#reproduce-this-build).
 
 ## Install or remove a manual build
 
@@ -70,22 +68,22 @@ To restore the previous frontend, select your previous theme, run `cd /userdata/
 
 ## Rebuild the theme and sealed archives
 
-The RC44 source archive from the [release](https://github.com/eduarbo/canica/releases/latest) reproduces the theme without a game library. The qualifying build used ImageMagick 7.1.2-29 and librsvg 2.62.3. Extract `canica-1.0.1-rc44-fuentes.zip` into a new directory. Run these commands from that directory with Python 3.9 or newer. Set `kit` to your original, checksum-verified handheld ZIP.
+The 1.0.0 source archive from the [release](https://github.com/eduarbo/canica/releases/latest) reproduces the theme without a game library. The qualifying build used ImageMagick 7.1.2-29 and librsvg 2.62.3. Extract `canica-1.0.0-fuentes.zip` into a new directory. Run these commands from that directory with Python 3.9 or newer. Set `kit` to your original, checksum-verified handheld ZIP.
 
 ```sh
-kit=/path/to/canica-1.0.1-rc44-rg35xx-h.zip
+kit=/path/to/canica-1.0.0-rg35xx-h.zip
 python3 -B knulli/39-canica/build.py output
-python3 -B knulli/39-canica/validate.py output/canica-1.0.1-rc44.zip
+python3 -B knulli/39-canica/validate.py output/canica-1.0.0.zip
 unzip -p "$kit" share/system/canica/bin/emulationstation > nativo/emulationstation
-python3 -B knulli/39-canica/release.py nativo output/canica-1.0.1-rc44.zip dist
+python3 -B knulli/39-canica/release.py nativo output/canica-1.0.0.zip dist
 ```
 
-The RC44 check reproduced all three archives byte for byte. Repackaging uses the qualified ARM64 executable from the kit because the native compiler embeds a build timestamp. Expected SHA-256 values:
+The 1.0.0 check reproduced all three archives byte for byte. Repackaging uses the qualified ARM64 executable from the kit because the native compiler embeds a build timestamp. Expected SHA-256 values:
 
 ```text
-0b4f795c9b9138725738604b82c280f35a51a5bdd19674ec2c0e0993fd31e8c6  canica-1.0.1-rc44.zip
-c2ecc6e72850f3dbc4c1fefd838be43e17e9ef20415dfabd63eb42ff6898dd5f  canica-1.0.1-rc44-rg35xx-h.zip
-42ce79e55eaf089fae1c5bb113718dd6f08f202bea1d4b9da4d4bdfbf08b8979  canica-1.0.1-rc44-fuentes.zip
+d29fc7e39b0110e972dbba013df4e6d59e8265394f49cef6d015dc7c329d1d4a  canica-1.0.0.zip
+b060e3ebf77be64902dda9d7b6afa2f89c2c20610919bb16e0f8a2421e4d61ec  canica-1.0.0-rg35xx-h.zip
+fb75dfdb894f47a2ee59ae89f38265d699688a1810819ab96134703d473cd1ff  canica-1.0.0-fuentes.zip
 ```
 
 ## Build the installer for Tools
@@ -96,6 +94,6 @@ From this repository:
 python3 -B tools/canica/installer/build.py 'Instalar Canica.sh'
 ```
 
-This constructs the lightweight installer with its save adapter. To embed a privately supplied kit, add `--kit /path/to/canica-1.0.1-rc44-rg35xx-h.zip`. The packager recognizes RC27.1 through RC44 by SHA-256.
+This constructs the lightweight installer with its save adapter. To embed a privately supplied kit, add `--kit /path/to/canica-1.0.0-rg35xx-h.zip`. The packager recognizes every published kit, from RC27.1 to 1.0.0, by SHA-256. For a new kit, `python3 -B tools/canica/installer/admit.py NEW_KIT.zip PREVIOUS_KIT.zip` records which files it replaces; the installer follows that record back through every earlier kit, so any earlier Canica upgrades directly.
 
-The installer checks the device model, firmware and original executable, stages files on the data partition, verifies them and enables Canica for the next boot. Running the installer again recovers an interrupted transaction. ROMs, saves and theme preferences stay in place. Physical testing used an existing RG35XX H card; first boot on a freshly flashed card remains unverified.
+The installer checks the device model, firmware and original executable, stages files on the data partition, verifies them and enables Canica for the next boot. Running the installer again recovers an interrupted transaction. ROMs, saves and theme preferences stay in place. Physical testing used the reference RG35XX H card, upgraded release by release, and a card freshly flashed with the Scarab image, installed from Tools after its first boot.

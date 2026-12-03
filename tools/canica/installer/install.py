@@ -25,6 +25,7 @@ ROOT = Path('/userdata')
 LOCK = '/var/run/canica-installer.lock'
 CONF = '/userdata/system/knulli.conf'
 PACKAGES = {
+    'canica-1.0.0-rg35xx-h.zip': 'b060e3ebf77be64902dda9d7b6afa2f89c2c20610919bb16e0f8a2421e4d61ec',
     'canica-1.0.1-rc44-rg35xx-h.zip': 'c2ecc6e72850f3dbc4c1fefd838be43e17e9ef20415dfabd63eb42ff6898dd5f',
     'canica-1.0.1-rc43-rg35xx-h.zip': 'cb89d6611b8fe60385f860841cd9f1895852245c1c9413aeab8ed9c2f84e3210',
     'canica-1.0.1-rc42-rg35xx-h.zip': '6f1f741e220170c3ba50948c55fa4dde8b62f2d0c8625c6b4b80fc20d3c309d1',
@@ -51,8 +52,30 @@ PACKAGES = {
     'canica-1.0.1-rc27.1-rg35xx-h.zip': '113e8b662fee7083ecd2383600ca6f4cfd7383065088f9def055383be6605828',
 }
 # An upgrade may replace an untouched file from a known earlier kit.
-# Each destination digest is paired with its permitted predecessors.
+# Each destination digest is paired with the versions it replaced; replaceable() follows
+# those versions' own entries, so a release only lists the kits it was admitted against.
 PREVIOUS = {
+    # Canica 1.0.0, the first public version.
+    ('system/canica/SHA256SUMS',
+     '8e580defe1c2fb808a06918e831089b61efb73603e3618c7387939609f17b835'): {
+        '17d5a7f50bdec9b9b4dad100e504e92f3479bcf3d2ab07cbe3dcfa879520d358',
+    },
+    ('system/canica/release',
+     'e5b519876491e74d1fd09ecbf7e17563c5dd0602bb25ebc5190974f15bfd2dab'): {
+        '1ecafcc800d19141d1da43167757637292cbfe73c368f53656e5fee561ed64dc',
+    },
+    ('system/services/canica',
+     '06687c7c59927a9f622d9b87c426e7544030e74fafb2789bd516ec8962f0d972'): {
+        'fb09cb3c94fc3ab81d130b06d2944f450f3dda0c8faf3dd440746b93fcce726b',
+    },
+    ('themes/es-theme-canica/README.md',
+     'e8b0136a04b9c335091846d70154d6f70ba49bed3e82e920181cf67a1da55baa'): {
+        '8f64f4c45e2253c695b2371a717805b162a532732a5303be00ced891faf06c8a',
+    },
+    ('themes/es-theme-canica/theme.xml',
+     '8d855f13bf622c95b1a0821d5a76ebb0177703eb0a89534bd56eea7837878518'): {
+        '0bbe639e348b10f14fd6f1e8ca1c57f69d8da99fce1005a907d224854d996d73',
+    },
     # RC44 makes Canica the menu at every power-on and checks its kit faster.
     ('system/canica/SHA256SUMS',
      '17d5a7f50bdec9b9b4dad100e504e92f3479bcf3d2ab07cbe3dcfa879520d358'): {
@@ -1877,6 +1900,16 @@ def source(kit, name, adapter):
     return io.BytesIO(adapter) if name == ADAPTER else kit.open('share/' + name)
 
 
+def replaceable(name, new):
+    found, pending = set(), [new]
+    while pending:
+        for old in PREVIOUS.get((name, pending.pop()), ()):
+            if old not in found:
+                found.add(old)
+                pending.append(old)
+    return found
+
+
 def changes(root, kit, adapter):
     sizes = {entry.filename[6:]: entry.file_size for entry in kit.infolist()
              if entry.filename.startswith('share/') and not entry.is_dir()}
@@ -1892,12 +1925,12 @@ def changes(root, kit, adapter):
         with source(kit, name, adapter) as member:
             new = stream_digest(member)
         if name == ADAPTER and old and (not os.access(path, os.X_OK) or
-                (old != new and old not in PREVIOUS.get((name, new), ()))):
+                (old != new and old not in replaceable(name, new))):
             custom_adapter = True
             continue
         if old == new:
             continue
-        if old is not None and old not in PREVIOUS.get((name, new), ()):
+        if old is not None and old not in replaceable(name, new):
             raise ValueError(say('Se conserva tu archivo modificado: ', 'Your changed file is kept: ') + name)
         result.append((name, old, new, size))
     return result, custom_adapter
